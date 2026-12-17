@@ -38,14 +38,21 @@ Copy-Item "dist\PetGarden\PetGarden.exe" $Release
 Copy-Item "dist\PetGarden\_internal" (Join-Path $Release "_internal") -Recurse
 New-Item -ItemType Directory -Force -Path (Join-Path $Release "data") | Out-Null
 # readme txt has a Chinese filename; copy via wildcard to keep this script ASCII
-Copy-Item "packaging\*.txt" $Release
+Get-ChildItem "packaging\*.txt" | Where-Object { $_.Name -ne "version_info.txt" } | Copy-Item -Destination $Release
 # Hide _internal: teacher only sees exe + data + readme
 attrib +h (Join-Path $Release "_internal")
 
 Write-Host "== 5/5 Zip and checksum =="
 $Zip = Join-Path $Root "dist-release\PetGarden-portable.zip"
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
-Compress-Archive -Path $Release -DestinationPath $Zip
+# Compress-Archive silently skips hidden items, which would drop _internal
+# from the zip; use tar (bundled with Windows 10+) so hidden files are kept.
+Push-Location (Join-Path $Root "dist-release")
+tar -a -c -f "PetGarden-portable.zip" "PetGarden"
+Pop-Location
+if (-not (Test-Path $Zip)) { throw "Zip creation failed" }
+$ZipEntries = tar -t -f $Zip
+if (-not ($ZipEntries -match "_internal/python3")) { throw "Zip is missing _internal runtime files" }
 $Hash = (Get-FileHash $Zip -Algorithm SHA256).Hash
 "$Hash  PetGarden-portable.zip" | Out-File (Join-Path $Root "dist-release\SHA256SUMS.txt") -Encoding ascii
 
