@@ -417,9 +417,27 @@ def ensure_std_streams() -> None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 进程级兜底流
 
 
+def hide_internal_dir(anchor: Path) -> None:
+    """把 _internal 设为隐藏（zip 解压会丢隐藏属性，启动时补上）。
+
+    老师只看到 exe + data + 使用说明；失败不影响运行。
+    """
+    if sys.platform != "win32":
+        return
+    target = anchor / "_internal"
+    if not target.is_dir():
+        return
+    with contextlib.suppress(Exception):
+        import ctypes
+
+        FILE_ATTRIBUTE_HIDDEN = 0x02
+        ctypes.windll.kernel32.SetFileAttributesW(str(target), FILE_ATTRIBUTE_HIDDEN)
+
+
 def main() -> int:
     ensure_std_streams()
     anchor = paths.app_anchor_dir()
+    hide_internal_dir(anchor)
     settings = Settings()
     splash = Splash()
     instance: SingleInstance | None = None
