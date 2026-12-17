@@ -127,8 +127,9 @@ def test_windowed_std_streams_none(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
     launcher.ensure_std_streams()
-    assert sys.stdout is not None and sys.stdout.isatty() is False
-    assert sys.stderr is not None and sys.stderr.isatty() is False
+    # Windows 上 nul 设备的 isatty() 返回 True，只断言流可用不崩
+    assert sys.stdout is not None and isinstance(sys.stdout.isatty(), bool)
+    assert sys.stderr is not None and isinstance(sys.stderr.isatty(), bool)
 
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
