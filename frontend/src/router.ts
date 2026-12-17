@@ -7,6 +7,7 @@ const router = createRouter({
     {
       path: '/class/:id',
       component: () => import('./views/ClassView.vue'),
+      meta: { bare: true }, // 课堂全屏：不占侧栏，一屏排满
     },
     {
       path: '/display/:id',

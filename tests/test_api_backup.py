@@ -68,15 +68,16 @@ def test_import_invalid_rolls_back(client: TestClient, class_id: int) -> None:
     assert r.status_code == 422
 
 
-def test_import_writes_pre_backup(client: TestClient, class_id: int) -> None:
+def test_import_writes_pre_backup(client: TestClient, class_id: int, settings) -> None:
     data = _export(client)
     r = client.post("/api/import", json={"confirm": "REPLACE", "backup": data})
     assert r.status_code == 200
-    backups_dir = client.get("/api/settings").json()["data_dir"]
-    import pathlib
-
-    backups = list((pathlib.Path(backups_dir) / "backups").glob("pre-import-*.json"))
+    # 设置接口不再回传绝对路径；导入前 JSON + 数据库快照双份留底
+    assert "data_dir" not in client.get("/api/settings").json()
+    backups = list(settings.backups_dir.glob("pre-import-*.json"))
     assert len(backups) >= 1
+    snapshots = list(settings.backups_dir.glob("pre-import-*.db"))
+    assert len(snapshots) >= 1
 
 
 def test_settings_patch(client: TestClient) -> None:

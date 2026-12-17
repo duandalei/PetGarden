@@ -45,3 +45,9 @@ frontend/coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Portable build artifacts
+build/
+dist/
+dist-release/
+*.spec.bak

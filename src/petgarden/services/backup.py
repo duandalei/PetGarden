@@ -14,7 +14,12 @@ EXPORT_FORMAT = "petgarden-backup"
 EXPORT_VERSION = 1
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
-_SETTINGS_KEYS = ("motion_pref", "display_sort")
+_SETTINGS_KEYS = ("motion_pref", "display_sort", "last_class_id")
+SPECIES = {"cat", "dog", "rabbit", "panda", "fox", "dragon"}
+
+
+def _is_int(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
 
 
 def build_export(db: Session) -> dict:
@@ -83,45 +88,96 @@ def build_export(db: Session) -> dict:
 
 
 def validate_backup(payload: object) -> dict:
+    def invalid(msg: str) -> AppError:
+        return AppError(422, "IMPORT_INVALID", msg)
+
     if not isinstance(payload, dict):
-        raise AppError(422, "IMPORT_INVALID", "备份文件格式不正确。")
+        raise invalid("备份文件格式不正确。")
     if payload.get("format") != EXPORT_FORMAT:
-        raise AppError(422, "IMPORT_INVALID", "不是 PetGarden 的备份文件。")
+        raise invalid("不是 PetGarden 的备份文件。")
     if payload.get("version") != EXPORT_VERSION:
-        raise AppError(422, "IMPORT_INVALID", "备份版本不兼容。")
+        raise invalid("备份版本不兼容。")
     for key in ("classes", "students", "pet_progress", "score_events"):
         if not isinstance(payload.get(key), list):
-            raise AppError(422, "IMPORT_INVALID", f"备份缺少 {key} 数据。")
-    class_ids = set()
+            raise invalid(f"备份缺少 {key} 数据。")
+    settings = payload.get("settings")
+    if settings is not None:
+        if not isinstance(settings, dict):
+            raise invalid("设置数据格式不正确。")
+        if settings.get("motion_pref") not in (None, "", "system", "reduced"):
+            raise invalid("设置数据不合法。")
+        if settings.get("display_sort") not in (None, "", "seat", "score"):
+            raise invalid("设置数据不合法。")
+    class_ids: set[int] = set()
     for c in payload["classes"]:
-        if not isinstance(c, dict) or not isinstance(c.get("id"), int) or not c.get("name"):
-            raise AppError(422, "IMPORT_INVALID", "班级数据不完整。")
+        if (
+            not isinstance(c, dict)
+            or not _is_int(c.get("id"))
+            or not isinstance(c.get("name"), str)
+            or not c["name"].strip()
+            or len(c["name"]) > 30
+        ):
+            raise invalid("班级数据不完整。")
+        if c["id"] in class_ids:
+            raise invalid("班级编号重复。")
         class_ids.add(c["id"])
-    student_ids = set()
+    student_ids: set[int] = set()
+    seen_student_no: set[tuple[int, str]] = set()
     for s in payload["students"]:
         if (
             not isinstance(s, dict)
-            or not isinstance(s.get("id"), int)
+            or not _is_int(s.get("id"))
             or s.get("class_id") not in class_ids
-            or not s.get("name")
+            or not isinstance(s.get("name"), str)
+            or not s["name"].strip()
+            or len(s["name"]) > 20
         ):
-            raise AppError(422, "IMPORT_INVALID", "学生数据不完整或班级缺失。")
-        if not isinstance(s.get("score"), int) or not 0 <= s["score"] <= 100:
-            raise AppError(422, "IMPORT_INVALID", "学生积分超出范围。")
+            raise invalid("学生数据不完整或班级缺失。")
+        if s["id"] in student_ids:
+            raise invalid("学生编号重复。")
         student_ids.add(s["id"])
+        if not _is_int(s.get("score")) or not 0 <= s["score"] <= 100:
+            raise invalid("学生积分超出范围。")
+        if s.get("species") not in SPECIES:
+            raise invalid("学生宠物种类不合法。")
+        if s.get("is_present", 1) not in (0, 1, True, False):
+            raise invalid("学生出勤状态不合法。")
+        student_no = s.get("student_no")
+        if student_no:
+            key = (s["class_id"], str(student_no))
+            if key in seen_student_no:
+                raise invalid("同一班级学号重复。")
+            seen_student_no.add(key)
+    seen_progress: set[tuple[int, str]] = set()
     for p in payload["pet_progress"]:
         if not isinstance(p, dict) or p.get("student_id") not in student_ids:
-            raise AppError(422, "IMPORT_INVALID", "宠物进度数据引用了不存在的学生。")
-        if not isinstance(p.get("best_level"), int) or not 1 <= p["best_level"] <= 5:
-            raise AppError(422, "IMPORT_INVALID", "宠物进度等级超出范围。")
+            raise invalid("宠物进度数据引用了不存在的学生。")
+        if p.get("species") not in SPECIES:
+            raise invalid("宠物进度种类不合法。")
+        if not _is_int(p.get("best_level")) or not 1 <= p["best_level"] <= 5:
+            raise invalid("宠物进度等级超出范围。")
+        key = (p["student_id"], p["species"])
+        if key in seen_progress:
+            raise invalid("宠物进度数据重复。")
+        seen_progress.add(key)
+    event_ids: set[int] = set()
     for e in payload["score_events"]:
         if (
             not isinstance(e, dict)
-            or not isinstance(e.get("id"), int)
+            or not _is_int(e.get("id"))
             or e.get("student_id") not in student_ids
             or e.get("class_id") not in class_ids
         ):
-            raise AppError(422, "IMPORT_INVALID", "积分事件数据不完整。")
+            raise invalid("积分事件数据不完整。")
+        if e["id"] in event_ids:
+            raise invalid("积分事件编号重复。")
+        event_ids.add(e["id"])
+        delta = e.get("delta")
+        if not _is_int(delta) or delta == 0 or not -5 <= delta <= 5:
+            raise invalid("积分事件分值超出范围。")
+        for field in ("score_before", "score_after"):
+            if not _is_int(e.get(field)) or not 0 <= e[field] <= 100:
+                raise invalid("积分事件分数超出范围。")
     return payload
 
 
@@ -210,3 +266,16 @@ def import_backup(db: Session, payload: dict) -> dict:
         "pet_progress": len(payload["pet_progress"]),
         "score_events": len(payload["score_events"]),
     }
+
+def write_export_file(db: Session, exports_dir: Path) -> tuple[Path, dict]:
+    """导出 JSON 到 data/exports/（不走浏览器下载目录，数据全在 U 盘）。"""
+    exports_dir.mkdir(parents=True, exist_ok=True)
+    payload = build_export(db)
+    stamp = utcnow().replace(":", "").replace("-", "").replace("T", "-").rstrip("Z")
+    path = exports_dir / f"petgarden-backup-{stamp}.json"
+    counter = 1
+    while path.exists():
+        path = exports_dir / f"petgarden-backup-{stamp}-{counter}.json"
+        counter += 1
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path, payload

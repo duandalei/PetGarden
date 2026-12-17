@@ -33,7 +33,7 @@ export function useScoring() {
     window.clearTimeout(dismissTimer)
     dismissTimer = window.setTimeout(() => {
       lastAction.value = null
-    }, 6000)
+    }, 10000)
   }
 
   onBeforeUnmount(() => window.clearTimeout(dismissTimer))

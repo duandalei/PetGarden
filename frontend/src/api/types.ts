@@ -104,12 +104,24 @@ export interface DisplayData {
 }
 
 export interface SettingsData {
-
   motion_pref: 'system' | 'reduced'
   display_sort: 'seat' | 'score'
+  last_class_id: number | null
+  class_sorts: Record<string, string>
   version: string
   build_time: string
-  data_dir: string
+  portable: boolean
+  data_location: string
+  startup_notice: string | null
+}
+
+export interface BackupInfo {
+  filename: string
+  size_bytes: number
+  modified_at: string | null
+  valid: boolean
+  class_count: number | null
+  student_count: number | null
 }
 
 export interface BulkPreviewItem {

@@ -2,14 +2,16 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { ApiError } from '../api/client'
+import { api, ApiError } from '../api/client'
+import type { SettingsData } from '../api/types'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import EmptyState from '../components/EmptyState.vue'
+import ExitButton from '../components/ExitButton.vue'
 import PetSprite from '../components/pets/PetSprite.vue'
 import type { SpeciesId } from '../components/pets/types'
 import { useClassesStore } from '../stores/classes'
 import { useToastStore } from '../stores/toast'
-import { classColorHex, CLASS_COLORS, LAST_CLASS_KEY } from '../utils/constants'
+import { classColorHex, CLASS_COLORS } from '../utils/constants'
 import { formatAverage } from '../utils/format'
 
 const classesStore = useClassesStore()
@@ -30,8 +32,9 @@ const deleteTarget = ref<number | null>(null)
 const isEmpty = computed(() => classesStore.loaded && classesStore.classes.length === 0)
 
 onMounted(async () => {
-  lastClassId.value = Number(localStorage.getItem(LAST_CLASS_KEY)) || null
   try {
+    const settings = await api.get<SettingsData>('/api/settings')
+    lastClassId.value = settings.last_class_id
     await classesStore.fetchAll()
   } catch (err) {
     toast.push(err instanceof ApiError ? err.message : '加载班级失败。', 'error')
@@ -96,7 +99,7 @@ async function doDelete() {
 }
 
 function enterClass(id: number) {
-  localStorage.setItem(LAST_CLASS_KEY, String(id))
+  void api.patch('/api/settings', { last_class_id: id }).catch(() => undefined)
   void router.push(`/class/${id}`)
 }
 </script>
@@ -105,7 +108,10 @@ function enterClass(id: number) {
   <div class="classes-page">
     <header class="classes-head">
       <h1>我的班级</h1>
-      <button type="button" class="btn btn-primary" @click="openCreate">新建班级</button>
+      <div class="head-actions">
+        <button type="button" class="btn btn-primary" @click="openCreate">新建班级</button>
+        <ExitButton />
+      </div>
     </header>
 
     <EmptyState
@@ -213,6 +219,12 @@ function enterClass(id: number) {
 <style scoped>
 .classes-page {
   padding: 28px;
+}
+
+.head-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
 }
 
 .classes-head {

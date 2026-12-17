@@ -2,8 +2,10 @@
 import { onMounted, ref } from 'vue'
 
 import { api, ApiError } from '../api/client'
-import type { SettingsData } from '../api/types'
+import type { BackupInfo, SettingsData } from '../api/types'
 import { useToastStore } from '../stores/toast'
+import ConfirmDialog from '../components/ConfirmDialog.vue'
+import ExitButton from '../components/ExitButton.vue'
 import { useReducedMotion } from '../composables/useReducedMotion'
 
 const toast = useToastStore()
@@ -13,6 +15,8 @@ const settings = ref<SettingsData | null>(null)
 const motionPref = ref<'system' | 'reduced'>('system')
 const displaySort = ref<'seat' | 'score'>('seat')
 
+const backups = ref<BackupInfo[]>([])
+const restoreTarget = ref<BackupInfo | null>(null)
 const importFile = ref<File | null>(null)
 const importConfirm = ref('')
 const importing = ref(false)
@@ -23,6 +27,7 @@ onMounted(async () => {
     settings.value = data
     motionPref.value = data.motion_pref
     displaySort.value = data.display_sort
+    await loadBackups()
   } catch (err) {
     toast.push(err instanceof ApiError ? err.message : '加载设置失败。', 'error')
   }
@@ -44,22 +49,49 @@ async function saveProfile() {
 
 async function exportData() {
   try {
-    const res = await fetch('/api/export')
-    if (!res.ok) throw new Error('export failed')
-    const blob = await res.blob()
-    const disposition = res.headers.get('Content-Disposition') ?? ''
-    const match = /filename="([^"]+)"/.exec(disposition)
-    const filename = match?.[1] ?? 'petgarden-backup.json'
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    a.click()
-    URL.revokeObjectURL(url)
-    toast.push('已导出。文件包含学生姓名，请妥善保管。', 'success', 4000)
-  } catch {
-    toast.push('导出失败，请重试。', 'error')
+    const res = await api.post<{ filename: string; location: string }>('/api/system/export')
+    toast.push(`已导出到 ${res.location}（${res.filename}）。文件含学生姓名，请妥善保管。`, 'success', 6000)
+  } catch (err) {
+    toast.push(err instanceof ApiError ? err.message : '导出失败，请重试。', 'error')
   }
+}
+
+async function loadBackups() {
+  try {
+    backups.value = (await api.get<{ backups: BackupInfo[] }>('/api/system/backups')).backups
+  } catch {
+    backups.value = []
+  }
+}
+
+async function manualBackup() {
+  try {
+    const res = await api.post<{ backup: BackupInfo }>('/api/system/backups')
+    toast.push(`已备份：${backupLabel(res.backup)}`, 'success')
+    await loadBackups()
+  } catch (err) {
+    toast.push(err instanceof ApiError ? err.message : '备份失败。', 'error')
+  }
+}
+
+async function doRestore() {
+  const target = restoreTarget.value
+  restoreTarget.value = null
+  if (!target) return
+  try {
+    await api.post('/api/system/restore', { filename: target.filename })
+    toast.push('已恢复到所选备份，即将刷新。', 'success')
+    window.setTimeout(() => window.location.reload(), 800)
+  } catch (err) {
+    toast.push(err instanceof ApiError ? err.message : '恢复失败，当前数据未改动。', 'error')
+  }
+}
+
+function backupLabel(b: BackupInfo): string {
+  const when = b.modified_at ? new Date(b.modified_at).toLocaleString('zh-CN') : '未知时间'
+  const counts =
+    b.class_count === null ? '无法读取' : `${b.class_count} 个班级 · ${b.student_count} 名学生`
+  return `${when}（${counts}）${b.valid ? '' : ' · 已损坏'}`
 }
 
 function onFileChange(e: Event) {
@@ -98,7 +130,13 @@ async function importData() {
 
 <template>
   <div class="settings-page">
-    <h1>设置</h1>
+    <header class="settings-head">
+      <h1>设置</h1>
+      <ExitButton />
+    </header>
+    <p v-if="settings?.startup_notice" class="startup-notice" role="status">
+      {{ settings.startup_notice }}
+    </p>
 
     <section class="card settings-section">
       <h2>偏好</h2>
@@ -121,10 +159,26 @@ async function importData() {
 
     <section class="card settings-section">
       <h2>数据</h2>
-      <p class="settings-note">数据保存在本机：<code>{{ settings?.data_dir }}</code></p>
+      <p class="settings-note">{{ settings?.data_location }}</p>
       <div class="settings-row">
-        <button type="button" class="btn" @click="exportData">导出 JSON 备份</button>
+        <button type="button" class="btn" @click="exportData">导出到 U 盘</button>
+        <button type="button" class="btn" @click="manualBackup">立即备份</button>
       </div>
+      <h3 class="backup-title">自动备份（点按可恢复）</h3>
+      <p v-if="backups.length === 0" class="settings-note">还没有备份，程序会在使用中自动备份。</p>
+      <ul v-else class="backup-list">
+        <li v-for="b in backups" :key="b.filename">
+          <span>{{ backupLabel(b) }}</span>
+          <button
+            type="button"
+            class="btn btn-small"
+            :disabled="!b.valid"
+            @click="restoreTarget = b"
+          >
+            恢复
+          </button>
+        </li>
+      </ul>
       <div class="import-box">
         <p class="settings-note">导入会替换当前全部数据，建议先导出备份。导入前会自动备份当前数据。</p>
         <input type="file" accept="application/json,.json" aria-label="选择备份文件" @change="onFileChange" />
@@ -142,13 +196,60 @@ async function importData() {
       <h2>关于</h2>
       <p class="settings-note">
         PetGarden v{{ settings?.version }}（构建于 {{ settings?.build_time }}）。
-        数据仅保存在这台电脑上，不联网、不上传。
+        数据保存在 U 盘里，不联网、不上传。
       </p>
     </section>
+    <ConfirmDialog
+      :open="restoreTarget !== null"
+      title="恢复到这个备份？"
+      :message="restoreTarget ? `将回到 ${backupLabel(restoreTarget)} 的状态。恢复前会自动再备份当前数据。` : ''"
+      confirm-label="恢复"
+      @confirm="doRestore"
+      @cancel="restoreTarget = null"
+    />
   </div>
 </template>
 
 <style scoped>
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.startup-notice {
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--sun-soft, #fdf3d8);
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+.backup-title {
+  margin: 18px 0 8px;
+  font-size: 17px;
+}
+
+.backup-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backup-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+
 .settings-page {
   max-width: 640px;
   padding: 28px;
