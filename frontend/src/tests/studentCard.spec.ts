@@ -33,13 +33,28 @@ describe('StudentCard', () => {
     expect(wrapper.text()).toContain('L4 · 蜕变')
   })
 
-  it('点击 +1/-1 触发 score 事件', async () => {
+  it('点击 +1/-1 触发原因气泡事件（触屏可达，不再依赖右键）', async () => {
     const wrapper = mount(StudentCard, { props: { student } })
     const buttons = wrapper.findAll('button')
     await buttons[0]?.trigger('click')
     await buttons[1]?.trigger('click')
-    const events = wrapper.emitted('score')
-    expect(events).toEqual([[-1], [1]])
+    expect(wrapper.emitted('reason')).toEqual([[-1], [1]])
+  })
+
+  it('出勤开关：点按触发 togglePresent', async () => {
+    const wrapper = mount(StudentCard, { props: { student } })
+    const presentBtn = wrapper.find('.present-btn')
+    expect(presentBtn.text()).toContain('出勤')
+    await presentBtn.trigger('click')
+    expect(wrapper.emitted('togglePresent')).toBeTruthy()
+  })
+
+  it('请假状态：显示休息中且积分按钮禁用', () => {
+    const wrapper = mount(StudentCard, { props: { student: { ...student, is_present: false } } })
+    expect(wrapper.text()).toContain('休息中')
+    expect(wrapper.find('.present-btn').text()).toContain('请假中')
+    const scoreBtns = wrapper.findAll('.score-btn')
+    expect(scoreBtns.every((b) => (b.element as HTMLButtonElement).disabled)).toBe(true)
   })
 
   it('点击卡片空白处触发 open', async () => {

@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.event import listens_for
 from sqlalchemy.orm import Session, sessionmaker
 
-from petgarden.models import Base, Setting
+from petgarden.models import Setting
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -15,7 +15,6 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
 DEFAULT_SETTINGS: dict[str, str] = {
-    "schema_version": "1",
     "teacher_name": "老师",
     "motion_pref": "system",
     "display_sort": "seat",
@@ -37,16 +36,18 @@ def create_engine_for(db_path: Path) -> Engine:
     def _on_connect(dbapi_conn, _record) -> None:  # noqa: ANN001, ANN202
         cursor = dbapi_conn.cursor()
         cursor.execute("PRAGMA foreign_keys = ON")
-        cursor.execute("PRAGMA journal_mode = WAL")
-        cursor.execute("PRAGMA synchronous = NORMAL")
+        # U 盘便携取舍（设计 §4.3）：DELETE 单文件 + FULL 真刷盘，
+        # 拔盘/断电最多丢正在点的这一下，不产生 -wal/-shm 附属文件。
+        cursor.execute("PRAGMA journal_mode = DELETE")
+        cursor.execute("PRAGMA synchronous = FULL")
         cursor.execute("PRAGMA busy_timeout = 5000")
         cursor.close()
 
     return engine
 
 
-def init_db(engine: Engine) -> None:
-    Base.metadata.create_all(engine)
+def seed_defaults(engine: Engine) -> None:
+    """写入默认设置（schema 由 Alembic 迁移负责，见 services/database.py）。"""
     with Session(engine) as db:
         for key, value in DEFAULT_SETTINGS.items():
             if db.get(Setting, key) is None:

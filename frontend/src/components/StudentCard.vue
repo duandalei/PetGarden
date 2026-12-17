@@ -7,16 +7,21 @@ import PetSprite from './pets/PetSprite.vue'
 import ScoreButtons from './ScoreButtons.vue'
 import type { PetReaction } from './pets/types'
 
-const props = defineProps<{
-  student: Student
-  reaction?: PetReaction | null
-  disabled?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    student: Student
+    reaction?: PetReaction | null
+    disabled?: boolean
+    petSize?: number
+    compact?: boolean
+  }>(),
+  { petSize: 112, compact: false },
+)
 
 const emit = defineEmits<{
-  score: [delta: number]
-  reason: [delta: number]
+  reason: [direction: 1 | -1]
   open: []
+  togglePresent: []
 }>()
 
 const accent = computed(() => SPECIES_VISUALS[props.student.species].accent)
@@ -26,6 +31,7 @@ const levelLabel = computed(() => `L${props.student.level}`)
 <template>
   <article
     class="student-card card"
+    :class="{ absent: !student.is_present, compact }"
     :style="{ '--species-accent': accent }"
     tabindex="0"
     :aria-label="`${student.name}，${student.score} 分，等级 ${levelLabel} ${student.stage}`"
@@ -39,12 +45,15 @@ const levelLabel = computed(() => `L${props.student.level}`)
         :mood="student.mood"
         :reaction="reaction"
         :seed="student.id"
-        :size="112"
+        :size="petSize"
         decorative
       />
     </div>
-    <div class="student-name">{{ student.name }}</div>
-    <div class="student-meta">
+    <div class="student-name">
+      {{ student.name }}
+      <span v-if="!student.is_present" class="badge absent-badge">休息中</span>
+    </div>
+    <div v-if="!compact" class="student-meta">
       <span v-if="student.student_no">学号 {{ student.student_no }}</span>
       <span v-if="student.seat_no">座位 {{ student.seat_no }}</span>
     </div>
@@ -52,21 +61,26 @@ const levelLabel = computed(() => `L${props.student.level}`)
       <span class="score-num num-display">{{ student.score }}</span>
       <span class="score-unit">/100</span>
     </div>
-    <div class="badge-row">
+    <div v-if="!compact" class="badge-row">
       <span class="badge">{{ levelLabel }} · {{ student.stage }}</span>
     </div>
-    <div class="progress-track" aria-hidden="true">
+    <div v-if="!compact" class="progress-track" aria-hidden="true">
       <span class="progress-fill" :style="{ width: `${student.score_percent}%` }" />
     </div>
     <div @click.stop>
       <ScoreButtons
-        :disabled="disabled ?? false"
+        :disabled="(disabled ?? false) || !student.is_present"
         :name="student.name"
-        @minus="emit('score', -1)"
-        @plus="emit('score', 1)"
-        @long-minus="emit('reason', -1)"
-        @long-plus="emit('reason', 1)"
+        @reason="(direction) => emit('reason', direction)"
       />
+      <button
+        type="button"
+        class="present-btn"
+        :aria-label="student.is_present ? `标记${student.name}请假` : `标记${student.name}已到`"
+        @click="emit('togglePresent')"
+      >
+        {{ student.is_present ? '出勤 ✓（点按请假）' : '请假中（点按恢复）' }}
+      </button>
     </div>
   </article>
 </template>
@@ -90,11 +104,46 @@ const levelLabel = computed(() => `L${props.student.level}`)
   box-shadow: var(--shadow-pop);
 }
 
+.student-card.absent {
+  opacity: 0.62;
+  filter: saturate(0.45);
+}
+
+.student-card.compact {
+  gap: 2px;
+  padding: 8px 10px 10px;
+}
+
+.absent-badge {
+  margin-left: 6px;
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
+  vertical-align: 2px;
+}
+
+.present-btn {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.present-btn:active {
+  background: var(--surface-sunken);
+  transform: scale(0.98);
+}
+
 .pet-area {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  height: 118px;
+  flex: 1;
+  min-height: 0;
   margin: -2px -4px 0;
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
@@ -102,7 +151,7 @@ const levelLabel = computed(() => `L${props.student.level}`)
 
 .student-name {
   overflow: hidden;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
   white-space: nowrap;
   text-overflow: ellipsis;

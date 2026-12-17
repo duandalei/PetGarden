@@ -14,10 +14,27 @@ interface ErrorBody {
   error?: { code?: string; message?: string }
 }
 
+// 启动令牌：启动器以 ?t= 打开页面并种 cookie；这里再从 URL 取一份放 header 双保险。
+// 只存 sessionStorage（关窗即清），不存业务偏好。
+function launchToken(): string | null {
+  const fromUrl = new URLSearchParams(window.location.search).get('t')
+  if (fromUrl) {
+    sessionStorage.setItem('petgarden.token', fromUrl)
+    const url = new URL(window.location.href)
+    url.searchParams.delete('t')
+    window.history.replaceState(null, '', url.toString())
+    return fromUrl
+  }
+  return sessionStorage.getItem('petgarden.token')
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(path, init)
+    const token = launchToken()
+    const headers = new Headers(init?.headers)
+    if (token) headers.set('x-petgarden-token', token)
+    res = await fetch(path, { ...init, headers })
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', '连接中断，请检查服务是否运行。')
   }

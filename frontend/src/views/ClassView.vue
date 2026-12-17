@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, ApiError } from '../api/client'
-import type { BulkPreviewItem, BulkResult, ClassSummary, Student } from '../api/types'
+import type { BulkPreviewItem, BulkResult, ClassSummary, SettingsData, Student } from '../api/types'
 import EmptyState from '../components/EmptyState.vue'
+import ExitButton from '../components/ExitButton.vue'
 import ReasonSheet from '../components/ReasonSheet.vue'
 import RollcallOverlay from '../components/RollcallOverlay.vue'
 import StudentCard from '../components/StudentCard.vue'
@@ -14,7 +15,7 @@ import { useRosterStore } from '../stores/roster'
 import { useToastStore } from '../stores/toast'
 import { useScoring } from '../composables/useScoring'
 import { formatDelta } from '../utils/format'
-import { LAST_CLASS_KEY, SORT_KEY_PREFIX } from '../utils/constants'
+import { computeFitGrid } from '../utils/fitGrid'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,6 +48,13 @@ const adding = ref(false)
 
 const motionPref = ref<'system' | 'reduced'>('system')
 
+const gridEl = ref<HTMLElement | null>(null)
+const gridSize = ref({ width: 1600, height: 760 })
+let gridObserver: ResizeObserver | undefined
+const fit = computed(() =>
+  computeFitGrid(students.value.length, gridSize.value.width, gridSize.value.height),
+)
+
 const students = computed(() => roster.studentsOf(classId.value))
 
 let searchTimer: number | undefined
@@ -54,7 +62,9 @@ let searchTimer: number | undefined
 watch([search, sort], () => {
   window.clearTimeout(searchTimer)
   searchTimer = window.setTimeout(() => {
-    localStorage.setItem(SORT_KEY_PREFIX + classId.value, sort.value)
+    void api
+      .patch('/api/settings', { class_sort: { class_id: classId.value, sort: sort.value } })
+      .catch(() => undefined)
     void refresh()
   }, 200)
 })
@@ -76,10 +86,10 @@ onMounted(async () => {
       catalog.ensure(),
     ])
     classInfo.value = clsRes.class
-    localStorage.setItem(LAST_CLASS_KEY, String(classId.value))
-    sort.value = localStorage.getItem(SORT_KEY_PREFIX + classId.value) ?? 'seat'
-    const settings = await api.get<{ motion_pref: 'system' | 'reduced' }>('/api/settings')
+    const settings = await api.get<SettingsData>('/api/settings')
     motionPref.value = settings.motion_pref
+    sort.value = settings.class_sorts[String(classId.value)] ?? 'seat'
+    await api.patch('/api/settings', { last_class_id: classId.value }).catch(() => undefined)
     await refresh()
   } catch (err) {
     loadError.value = err instanceof ApiError ? err.message : '加载失败，请重试。'
@@ -88,19 +98,42 @@ onMounted(async () => {
   }
 })
 
-function onScore(student: Student, delta: number) {
-  void scoring.apply(student, delta)
-}
-
-function onReason(student: Student, delta: number) {
-  reasonState.value = { student, direction: delta > 0 ? 1 : -1 }
+function onReason(student: Student, direction: 1 | -1) {
+  reasonState.value = { student, direction }
 }
 
 async function onReasonPick(reason: string) {
   const state = reasonState.value
   reasonState.value = null
-  if (state) await scoring.apply(state.student, state.direction, reason)
+  if (state) await scoring.apply(state.student, state.direction, reason || undefined)
 }
+
+async function togglePresent(student: Student) {
+  try {
+    const res = await api.patch<{ student: Student }>(`/api/students/${student.id}`, {
+      is_present: !student.is_present,
+    })
+    roster.replaceStudent(res.student)
+    toast.push(
+      res.student.is_present ? `${student.name} 已恢复出勤。` : `${student.name} 已标记请假，宠物休息中。`,
+      'success',
+    )
+  } catch (err) {
+    toast.push(err instanceof ApiError ? err.message : '操作失败。', 'error')
+  }
+}
+
+watch(gridEl, (el) => {
+  if (el && typeof ResizeObserver !== 'undefined') {
+    gridObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect
+      if (rect) gridSize.value = { width: rect.width, height: rect.height }
+    })
+    gridObserver.observe(el)
+  }
+})
+
+onBeforeUnmount(() => gridObserver?.disconnect())
 
 function openDrawer(student: Student) {
   drawerStudentId.value = student.id
@@ -215,6 +248,7 @@ const NORMAL_SPECIES = [
         大屏展示
       </button>
       <button type="button" class="btn btn-primary btn-small" @click="openAdd">添加学生</button>
+      <ExitButton />
     </header>
 
     <div v-if="loading" class="workbench-grid" aria-hidden="true">
@@ -240,16 +274,26 @@ const NORMAL_SPECIES = [
       hint="换个关键词试试。"
     />
 
-    <div v-else class="workbench-grid">
+    <div
+      v-else
+      ref="gridEl"
+      class="workbench-grid"
+      :style="{
+        gridTemplateColumns: `repeat(${fit.cols}, 1fr)`,
+        gridTemplateRows: `repeat(${fit.rows}, 1fr)`,
+      }"
+    >
       <StudentCard
         v-for="s in students"
         :key="s.id"
         :student="s"
         :reaction="roster.reactions[s.id] ?? null"
         :disabled="scoring.isPending(s.id)"
-        @score="(delta) => onScore(s, delta)"
-        @reason="(delta) => onReason(s, delta)"
+        :pet-size="fit.petSize"
+        :compact="students.length > 18"
+        @reason="(direction) => onReason(s, direction)"
         @open="openDrawer(s)"
+        @toggle-present="togglePresent(s)"
       />
     </div>
 
@@ -378,7 +422,11 @@ const NORMAL_SPECIES = [
 
 <style scoped>
 .class-view {
-  padding: 20px 24px 40px;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 16px 24px 20px;
+  overflow: hidden;
 }
 
 .workbench-bar {
@@ -416,8 +464,9 @@ const NORMAL_SPECIES = [
 
 .workbench-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
 }
 
 .skeleton-card {
@@ -466,7 +515,7 @@ const NORMAL_SPECIES = [
 }
 
 .undo-bar .btn {
-  min-height: 32px;
+  min-height: 52px;
 }
 
 .snackbar-enter-active,
@@ -492,7 +541,7 @@ const NORMAL_SPECIES = [
 
 .add-tab {
   flex: 1;
-  min-height: 36px;
+  min-height: 52px;
   border: 0;
   border-radius: 8px;
   background: transparent;

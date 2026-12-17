@@ -1,103 +1,78 @@
 # PetGarden · 班级宠物园
 
-给小学教师用的本地课堂宠物养成工具：老师给学生的课堂表现加减分，学生的宠物实时成长、变表情、升级、进化；全班宠物可以投到教室大屏上。**本地优先、完全离线、无登录、数据只存在本机。**
+给小学教师用的离线课堂宠物养成工具：老师给学生的课堂表现加减分，学生的宠物实时成长、变表情、升级、进化；全班宠物一屏排满投到教室大屏。
 
-本项目定位为**个人本地使用**：`git clone` 到本机、装好依赖即可运行，无需注册账号或任何云端服务。
+**U 盘绿色便携版（P0）**：老师把整个文件夹拷到 U 盘，插到教室 Windows 触屏大屏双击 `PetGarden.exe`，全屏打开、触屏操作；下课点「退出」拔盘带走。**免安装、免联网、免账号、免服务器**，数据只保存在 U 盘的 `data/` 里，换教室换电脑继续用。
 
-技术栈：Python 3.12 + uv + FastAPI + SQLite；Vue 3 + TypeScript + Vite；宠物为内联 SVG + CSS 动画，无图片资源。
+技术栈：Python 3.12 + FastAPI + SQLite + Alembic；Vue 3 + TypeScript + Vite；PyInstaller onedir 打包 + pywebview（WebView2）全屏窗口，缺失时降级 Edge 应用模式；宠物为内联 SVG + CSS 动画，无图片资源、完全离线。
 
-## 环境要求
+## 老师使用（便携版）
 
-- Windows 10/11（macOS/Linux 也可运行）
-- Python 3.12+
-- [uv](https://docs.astral.sh/uv/)（Python 包管理器）
-- Node.js 20+ 与 npm 10+（仅首次构建前端需要）
+1. 把整个 `PetGarden` 文件夹拷到 U 盘（不要只拷 exe）。
+2. 插到教室大屏电脑，双击 `PetGarden.exe`。
+3. 首次若弹「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」。
+4. 下课点界面右上角「退出」，确认关闭后再拔 U 盘。
 
-## 首次配置（clone 后只需做一次）
+详细说明见发布目录里的 `使用说明.txt`。要点：
 
-```powershell
-git clone <仓库地址> PetGarden
-cd PetGarden
+- 数据在 U 盘 `data/`，不要删、不要改名；程序自动备份，设置页可查看/恢复/导出到 U 盘。
+- 建议每周把 `data/` 拷一份到办公室电脑防 U 盘丢失。
+- 升级：覆盖新版 `PetGarden.exe` 与 `_internal/`，不要动 `data/`；旧数据自动无损迁移。
+- 若学校电脑禁止运行 U 盘程序（AppLocker/组策略），任何绿色软件都打不开，需信息老师加白名单。
 
-# 1. 安装后端依赖（自动创建项目内 .venv）
-uv sync
+## 拿到便携版
 
-# 2. 安装前端依赖并构建静态页面
-cd frontend
-npm install
-npm run build
-cd ..
-```
+### 方式一：GitHub Actions（推荐，无需本地环境）
 
-配置完成。项目内会多出 `.venv/`、`frontend/dist/` 两个目录（均已被 `.gitignore` 忽略）。
+仓库 Actions 页 → `Build Windows portable` → 下载 artifact `PetGarden-portable`，解压得到 `PetGarden/` 文件夹（含 `PetGarden.exe`、`data/`、`使用说明.txt`、隐藏的 `_internal/`），整夹拷到 U 盘即可。zip 附 SHA256 校验值。
 
-## 启动
+### 方式二：Windows 本地构建
 
-双击 `start.bat`，或手动执行：
+前置：Python 3.12+、uv、Node.js 20+。
 
 ```powershell
-uv run petgarden serve           # 默认 http://127.0.0.1:8000
+powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1
 ```
 
-浏览器打开 `http://127.0.0.1:8000` 即可直接使用，进入班级列表页，手动创建你的第一个班级。
+产物：`dist-release\PetGarden\` 与 `dist-release\PetGarden-portable.zip`。
 
-`start.bat` 会自动检测：缺少 `.venv` 时先 `uv sync`，缺少 `frontend/dist` 时先构建前端，然后启动服务并打开浏览器。
+> PyInstaller 不支持交叉编译，Windows exe 只能在 Windows 上构建（本地或 Actions 的 Windows runner）。
 
 ## 开发模式
 
-双击 `dev.bat`（后端 8000 热重载 + 前端 5173 热更新），或手动开两个终端：
-
-```powershell
-uv run uvicorn petgarden.main:app --reload --port 8000
-cd frontend && npm run dev
+```bash
+uv sync --group dev
+cd frontend && npm ci && npm run build && cd ..
+uv run petgarden serve            # http://127.0.0.1:8000，仅回环
 ```
 
-## 常用命令
+- 开发数据默认在仓库 `data/`，可用 `PETGARDEN_DATA_DIR` 覆盖（冻结版忽略该变量，数据只落 exe 旁 `data/`）。
+- 不再支持局域网 `0.0.0.0` 模式：无登录系统暴露到局域网等于同网段任意改数据，便携版定位下直接删除。
+- 前端开发：`cd frontend && npm run dev`（Vite 代理到后端）。
 
-```powershell
-uv run petgarden serve [--host 127.0.0.1] [--port 8000]   # 启动
-uv run pytest -q                                          # 后端测试
-uv run ruff check .                                       # Python 静态检查
-cd frontend && npm run typecheck && npx vitest run && npm run build   # 前端检查/测试/构建
-```
+## 数据与可靠性
 
-## 数据位置与备份
+- SQLite `journal_mode=DELETE` + `synchronous=FULL`（U 盘场景比 WAL 更抗直接拔盘）。
+- Alembic 迁移：旧库（无 `alembic_version`）自动 stamp 基线接管，迁移前自动备份，失败自动回滚。
+- 自动备份：每日/每周/退出/迁移前/导入前/恢复前快照，轮换保留（近期 7、每周 4、操作前 5）。
+- 启动完整性检查：主库损坏自动从最近有效备份恢复，损坏文件保留为 `petgarden.corrupt-*.db` 待查，并给老师可见提示；无有效备份时明确报错，绝不悄悄建空库。
+- 导出落 `data/exports/`；日志落 `data/logs/`（按天、封顶、保留 7 天，不记学生姓名与积分明细）。
+- 前端偏好（上次班级、排序、大屏排序）存数据库设置，不依赖浏览器 localStorage。
+- 服务只绑 `127.0.0.1` 随机端口，写接口需启动令牌；单实例互斥，重复双击唤起已有窗口。
 
-- 数据库：`data/petgarden.db`（SQLite，WAL + 外键）
-- 设置页可**导出 JSON 备份**（含班级/学生/积分/图鉴；文件含学生姓名，请妥善保管）。
-- 导入备份为**替换式**：需在设置页输入 `REPLACE` 确认；导入前自动写一份 `data/backups/pre-import-*.json`。
-- 换电脑：复制 `data/` 目录，或在新机器上导入导出的 JSON。
+## 测试
 
-## 局域网访问（可选）
-
-默认只监听本机 `127.0.0.1`。如需同网段设备（如教室大屏盒）访问：
-
-```powershell
-uv run petgarden serve --host 0.0.0.0 --port 8000
-```
-
-**注意**：本系统没有登录机制，监听 `0.0.0.0` 意味着同网段任何设备都能访问并修改数据，请仅在可信网络中临时使用。
-
-## 故障排查
-
-| 症状 | 处理 |
-|---|---|
-| 端口被占用 | `uv run petgarden serve --port 8001` 换端口 |
-| 前端白屏提示未构建 | `cd frontend && npm run build` 后重启 |
-| 数据库损坏 | 删除 `data/petgarden.db` 会丢失数据；先从 `data/backups/` 或导出文件恢复 |
-| 升级依赖后异常 | `uv sync --reinstall` 重建 `.venv` |
-
-## 质量门禁
-
-```powershell
-uv run ruff check .
-uv run pytest -q
+```bash
+uv run pytest -q                  # 后端（含旧库接管/损坏恢复/轮换/令牌/路径锚点）
 cd frontend
 npm run typecheck
-npx vitest run
+npx vitest run                    # 含原因气泡/出勤开关/一屏布局算法
 npm run build
 ```
 
-## 隐私
+## 实现状态（P0）
 
-运行时不发起任何外部网络请求（无 CDN、无字体、无统计上报）。所有数据保存在本机 `data/` 目录。
+- **已实现**：便携启动器（单实例、启动画面、路径锚点、可写自检、随机端口+令牌、pywebview 全屏、Edge 降级、安全退出、教师语言报错）；数据可靠性（DELETE+FULL、Alembic 接管、备份轮换、完整性恢复、导出落盘、偏好入库、日志封顶）；打包（PyInstaller onedir spec、图标/版本资源、Windows 构建脚本、使用说明、Actions Windows 构建）；触屏最小集（45 人 1080p 一屏排满、原因气泡替代右键、出勤开关、按钮热区上调、退出常驻、`display_sort` 生效）。
+- **已测试**：后端与前端自动化测试（见上命令）；旧 schema fixture 库升级后班级/学生/积分/事件计数不变。
+- **仅设计未实现（后续阶段）**：P1 双轨积分/情绪与完整动画状态机、P2 班级花园生态/小组栖息地/周事件、P3 学期报告/归档。现有 SVG 宠物动画保持原样。
+- **待 Windows 实机验收**：exe 实际构建与双击启动、SmartScreen/杀软拦截、WebView2 缺失降级、真实触屏手感、U 盘直接拔出恢复、学校策略限制、45 只宠物同屏帧率。

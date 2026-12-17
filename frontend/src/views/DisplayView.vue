@@ -3,11 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api } from '../api/client'
-import type { DisplayData, Student } from '../api/types'
+import type { DisplayData, SettingsData, Student } from '../api/types'
+import ExitButton from '../components/ExitButton.vue'
 import PetSprite from '../components/pets/PetSprite.vue'
 import type { PetLevel, PetReaction } from '../components/pets/types'
 import { usePolling } from '../composables/usePolling'
 import { useReducedMotion } from '../composables/useReducedMotion'
+import { computeFitGrid } from '../utils/fitGrid'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,12 +33,19 @@ const students = computed(() => {
   return list
 })
 
-const petSize = computed(() => {
-  const n = students.value.length
-  if (n > 40) return 96
-  if (n > 24) return 120
-  return 150
-})
+const gridEl = ref<HTMLElement | null>(null)
+const gridSize = ref({ width: 1880, height: 940 })
+let gridObserver: ResizeObserver | undefined
+const fit = computed(() =>
+  computeFitGrid(students.value.length, gridSize.value.width, gridSize.value.height, 8, 64),
+)
+const petSize = computed(() => fit.value.petSize)
+
+async function toggleSort() {
+  sortMode.value = sortMode.value === 'seat' ? 'score' : 'seat'
+  // 修复 display_sort 死设置：切换即持久化，下次打开大屏自动生效
+  await api.patch('/api/settings', { display_sort: sortMode.value }).catch(() => undefined)
+}
 
 async function fetchDisplay() {
   const res = await api.get<DisplayData>(`/api/classes/${classId.value}/display`)
@@ -64,17 +73,30 @@ function onMouseMove() {
 
 onMounted(() => {
   window.addEventListener('mousemove', onMouseMove)
+  window.addEventListener('touchstart', onMouseMove, { passive: true })
   onMouseMove()
-  // 大屏继承应用内减少动效设置
+  if (gridEl.value && typeof ResizeObserver !== 'undefined') {
+    gridObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect
+      if (rect) gridSize.value = { width: rect.width, height: rect.height }
+    })
+    gridObserver.observe(gridEl.value)
+  }
+  // 大屏继承应用内设置：减少动效 + 上次的排序方式（display_sort）
   void api
-    .get<{ motion_pref: 'system' | 'reduced' }>('/api/settings')
-    .then((s) => applyPreference(s.motion_pref))
+    .get<SettingsData>('/api/settings')
+    .then((s) => {
+      applyPreference(s.motion_pref)
+      sortMode.value = s.display_sort
+    })
     .catch(() => undefined)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('mousemove', onMouseMove)
+  window.removeEventListener('touchstart', onMouseMove)
   window.clearTimeout(hideTimer)
+  gridObserver?.disconnect()
 })
 
 function exit() {
@@ -96,17 +118,26 @@ function reactionOf(s: Student): PetReaction | null {
         <button
           type="button"
           class="btn btn-small"
-          @click="sortMode = sortMode === 'seat' ? 'score' : 'seat'"
+          @click="toggleSort"
         >
           {{ sortMode === 'seat' ? '按座位' : '按积分' }}
         </button>
-        <button type="button" class="btn btn-small" @click="exit">退出大屏</button>
+        <button type="button" class="btn btn-small" @click="exit">返回课堂</button>
+        <ExitButton />
       </div>
     </header>
 
     <div v-if="failed" class="display-offline" role="status">连接中断，正在重试…</div>
 
-    <main class="display-grid" :style="{ '--pet-size': `${petSize}px` }">
+    <main
+      ref="gridEl"
+      class="display-grid"
+      :style="{
+        '--pet-size': `${petSize}px`,
+        gridTemplateColumns: `repeat(${fit.cols}, 1fr)`,
+        gridTemplateRows: `repeat(${fit.rows}, 1fr)`,
+      }"
+    >
       <div v-for="s in students" :key="s.id" class="display-cell">
         <PetSprite
           :species="s.species"
@@ -127,7 +158,8 @@ function reactionOf(s: Student): PetReaction | null {
 
 <style scoped>
 .display-page {
-  min-height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--paper);
 }
 
@@ -184,9 +216,10 @@ function reactionOf(s: Student): PetReaction | null {
 
 .display-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--pet-size) + 60px), 1fr));
-  gap: 10px;
-  padding: 72px 28px 28px;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  padding: 12px 20px 20px;
 }
 
 .display-cell {

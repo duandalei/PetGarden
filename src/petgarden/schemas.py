@@ -68,10 +68,21 @@ class RollcallIn(BaseModel):
     exclude_absent: bool = True
 
 
-class SettingsPatch(BaseModel):
+class ClassSortIn(BaseModel):
+    class_id: int
+    sort: str = Field(pattern="^(seat|name|score)$")
 
+
+class SettingsPatch(BaseModel):
     motion_pref: str | None = Field(default=None, pattern="^(system|reduced)$")
     display_sort: str | None = Field(default=None, pattern="^(seat|score)$")
+    # 界面偏好存数据库 settings（随 U 盘走），不再用浏览器 localStorage
+    last_class_id: int | None = None
+    class_sort: ClassSortIn | None = None
+
+
+class RestoreIn(BaseModel):
+    filename: str = Field(min_length=1, max_length=120)
 
 
 class ImportIn(BaseModel):
