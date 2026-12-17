@@ -1,29 +1,46 @@
 :root {
-  --paper: #faf6ec;
-  --surface: #fffdf7;
-  --surface-sunken: #f1e9da;
-  --line: #ded3bf;
-  --line-strong: #c9bba3;
+  /* 表面：薄荷白工作区 + 纯白卡片 */
+  --paper: oklch(0.975 0.008 160);
+  --surface: oklch(1 0 0);
+  --surface-sunken: oklch(0.955 0.012 160);
+  --surface-tint: oklch(0.94 0.035 155);
+  --line: oklch(0.9 0.014 160);
+  --line-strong: oklch(0.81 0.02 160);
+  --overlay: oklch(0.2 0.03 160 / 0.46);
 
-  --ink: #252a26;
-  --ink-soft: #5f665d;
-  --ink-faint: #8a8f86;
+  /* 文字：深松墨，弱化文字仍满足 4.5:1 */
+  --ink: oklch(0.26 0.03 165);
+  --ink-soft: oklch(0.43 0.025 165);
+  --ink-faint: oklch(0.5 0.02 165);
 
-  --moss: #4f6f52;
-  --moss-deep: #3e5a42;
-  --moss-soft: #e3ebdd;
+  /* 品牌主色：叶绿 */
+  --moss: oklch(0.47 0.115 155);
+  --moss-deep: oklch(0.38 0.095 155);
+  --moss-soft: oklch(0.93 0.045 155);
 
-  --clay: #b85c3e;
-  --honey: #d99b2b;
-  --sky: #6ba6bc;
-  --rose: #b45f72;
-  --plum: #7b5e7b;
+  /* 侧栏：深松绿 */
+  --sidebar: oklch(0.27 0.045 162);
+  --sidebar-raised: oklch(0.34 0.05 162);
+  --on-sidebar: oklch(0.97 0.012 155);
+  --on-sidebar-soft: oklch(0.79 0.03 155);
 
-  --success: #3f7a5a;
-  --warning: #a66a1f;
-  --danger: #a94438;
-  --focus: #2f6fb3;
+  /* 语义与辅助色 */
+  --clay: oklch(0.6 0.15 40);
+  --honey: oklch(0.76 0.14 78);
+  --sun-soft: oklch(0.96 0.055 90);
+  --sky: oklch(0.62 0.11 225);
+  --rose: oklch(0.6 0.14 5);
+  --plum: oklch(0.52 0.1 310);
 
+  --success: oklch(0.47 0.115 155);
+  --success-soft: oklch(0.93 0.045 155);
+  --warning: oklch(0.55 0.13 65);
+  --warning-soft: oklch(0.96 0.055 90);
+  --danger: oklch(0.55 0.19 28);
+  --danger-soft: oklch(0.96 0.03 28);
+  --focus: oklch(0.55 0.16 245);
+
+  /* 宠物物种色（与 visuals.ts 保持一致） */
   --pet-cat: #d98a4f;
   --pet-dog: #9a6236;
   --pet-rabbit: #d88fa4;
@@ -33,13 +50,22 @@
 
   --radius-sm: 10px;
   --radius-md: 16px;
-  --radius-lg: 24px;
+  --radius-lg: 22px;
   --radius-pill: 999px;
 
-  --shadow-card: 0 8px 24px rgba(63, 52, 35, 0.07);
-  --shadow-pop: 0 16px 48px rgba(63, 52, 35, 0.16);
+  --shadow-card: 0 1px 2px oklch(0.3 0.03 160 / 0.04), 0 8px 24px oklch(0.35 0.04 160 / 0.07);
+  --shadow-pop: 0 4px 12px oklch(0.3 0.03 160 / 0.08), 0 20px 48px oklch(0.3 0.04 160 / 0.16);
 
-  --font-ui: 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC',
-    'Source Han Sans SC', system-ui, sans-serif;
-  --font-display: 'Georgia', 'Songti SC', 'SimSun', serif;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 单一中文字体栈，不加载网络字体 */
+  --font-ui: 'MiSans', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', system-ui, sans-serif;
+  --font-display: var(--font-ui);
+
+  /* 语义 z 轴 */
+  --z-sticky: 20;
+  --z-drawer: 60;
+  --z-modal: 80;
+  --z-toast: 200;
 }

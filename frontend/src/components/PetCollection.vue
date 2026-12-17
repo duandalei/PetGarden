@@ -202,6 +202,7 @@ async function doSwitch() {
 
 .collection-item.current {
   border-color: var(--moss);
+  box-shadow: 0 0 0 2px var(--moss-soft);
 }
 
 .collection-item.locked .collection-pet {

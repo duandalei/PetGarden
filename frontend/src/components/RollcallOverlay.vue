@@ -205,12 +205,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   align-items: center;
   justify-content: center;
   gap: 12px;
-  background: var(--paper);
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(900px 520px at 50% -8%, oklch(0.94 0.055 200 / 0.75), transparent 65%),
+    radial-gradient(800px 460px at 50% 108%, oklch(0.93 0.055 150 / 0.7), transparent 65%);
 }
 
 .rollcall-title {
   color: var(--ink-soft);
   font-size: 18px;
+  font-weight: 700;
 }
 
 .rollcall-class {
@@ -235,16 +239,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .rollcall-placeholder {
-  color: var(--line-strong);
-  font-family: var(--font-display);
-  font-size: 160px;
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--moss);
+  font-size: 120px;
+  font-weight: 800;
   line-height: 1;
+  box-shadow: var(--shadow-card);
 }
 
 .rollcall-name {
   font-size: 64px;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1.1;
+  letter-spacing: 0.02em;
 }
 
 .rollcall-pool {

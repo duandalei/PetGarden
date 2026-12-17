@@ -21,20 +21,25 @@ export function computeFitGrid(
   const w = Math.max(320, width)
   const h = Math.max(240, height)
   let best: FitGrid | null = null
+  let bestUsable: FitGrid | null = null
   for (let cols = 1; cols <= n; cols++) {
     const rows = Math.ceil(n / cols)
     const cellWidth = (w - gap * (cols - 1)) / cols
     const cellHeight = (h - gap * (rows - 1)) / rows
     const petSize = Math.min(cellWidth - 16, cellHeight - reservedHeight)
     if (petSize <= 0) continue
-    if (!best || petSize > best.petSize) {
-      best = { cols, rows, cellWidth, cellHeight, petSize: Math.floor(petSize) }
+    const candidate = { cols, rows, cellWidth, cellHeight, petSize: Math.floor(petSize) }
+    if (!best || candidate.petSize > best.petSize) best = candidate
+    // 优先选择宽度足够放下姓名与按钮、宠物也够大的方案
+    if (cellWidth >= 110 && candidate.petSize >= 48) {
+      if (!bestUsable || candidate.petSize > bestUsable.petSize) bestUsable = candidate
     }
   }
-  if (!best) {
+  const chosen = bestUsable ?? best
+  if (!chosen) {
     const cols = Math.ceil(Math.sqrt(n))
     const rows = Math.ceil(n / cols)
-    best = {
+    return {
       cols,
       rows,
       cellWidth: w / cols,
@@ -42,6 +47,6 @@ export function computeFitGrid(
       petSize: 48,
     }
   }
-  best.petSize = Math.max(40, Math.min(180, best.petSize))
-  return best
+  chosen.petSize = Math.max(40, Math.min(180, chosen.petSize))
+  return chosen
 }

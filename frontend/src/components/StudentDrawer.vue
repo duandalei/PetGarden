@@ -300,7 +300,7 @@ function onSwitched(s: Student) {
   z-index: 60;
   display: flex;
   justify-content: flex-end;
-  background: rgba(37, 42, 38, 0.38);
+  background: var(--overlay);
 }
 
 .drawer {

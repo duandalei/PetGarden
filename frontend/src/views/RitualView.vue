@@ -4,12 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { api, ApiError } from '../api/client'
 import type { RitualData } from '../api/types'
+import AppIcon from '../components/AppIcon.vue'
 import CelebrationOverlay from '../components/CelebrationOverlay.vue'
 import ExitButton from '../components/ExitButton.vue'
 import GardenScene from '../components/GardenScene.vue'
 import PetSprite from '../components/pets/PetSprite.vue'
 import type { PetLevel } from '../components/pets/types'
 import { useToastStore } from '../stores/toast'
+import { classColorHex } from '../utils/constants'
 
 const route = useRoute()
 const router = useRouter()
@@ -67,10 +69,14 @@ async function finish() {
 <template>
   <div class="ritual-page">
     <header class="ritual-bar">
-      <button type="button" class="btn btn-small" @click="router.push(`/class/${classId}`)">← 返回课堂</button>
-      <h1>🎉 周五仪式</h1>
-      <ol class="ritual-steps">
+      <button type="button" class="btn btn-small ritual-back" @click="router.push(`/class/${classId}`)">
+        <AppIcon name="arrow-left" :size="16" />
+        返回课堂
+      </button>
+      <h1>周五仪式</h1>
+      <ol class="ritual-steps" aria-label="仪式步骤">
         <li v-for="(name, i) in steps" :key="name" :class="{ active: i === step, done: i < step }">
+          <span class="step-num">{{ i + 1 }}</span>
           {{ name }}
         </li>
       </ol>
@@ -94,9 +100,9 @@ async function finish() {
       </section>
 
       <section v-else-if="currentStep === '达标小组'" class="ritual-card">
-        <h2>⭐ 本周达标小组</h2>
+        <h2><AppIcon name="star" :size="32" /> 本周达标小组</h2>
         <div v-if="data.reached_groups.length" class="reached-grid">
-          <div v-for="g in data.reached_groups" :key="g.id" class="reached-group" :style="{ borderTopColor: g.color }">
+          <div v-for="g in data.reached_groups" :key="g.id" class="reached-group" :style="{ '--group-color': classColorHex(g.color) }">
             <p class="reached-name">{{ g.name }}</p>
             <p>{{ g.stage_name }} · 栖息地亮起来啦</p>
           </div>
@@ -105,7 +111,7 @@ async function finish() {
       </section>
 
       <section v-else-if="currentStep === '本周之星'" class="ritual-card">
-        <h2>🌟 本周之星（{{ honorIdx + 1 }} / {{ data.honors.length }}）</h2>
+        <h2><AppIcon name="sparkles" :size="32" /> 本周之星（{{ honorIdx + 1 }} / {{ data.honors.length }}）</h2>
         <template v-if="data.honors[honorIdx]">
           <div class="honor-pet pet-walk-in">
             <PetSprite
@@ -125,7 +131,7 @@ async function finish() {
       </section>
 
       <section v-else-if="currentStep === '毕业典礼'" class="ritual-card">
-        <h2>🎓 毕业典礼</h2>
+        <h2><AppIcon name="trophy" :size="32" /> 毕业典礼</h2>
         <p class="ritual-goal">这些伙伴长大啦，即将走向荣誉区，迎接新伙伴。</p>
         <div class="grad-grid">
           <div v-for="s in data.graduations" :key="s.id" class="grad-item">
@@ -166,40 +172,257 @@ async function finish() {
 </template>
 
 <style scoped>
-.ritual-page { display: flex; flex-direction: column; height: 100dvh; padding: 16px 24px 20px; overflow: hidden; }
-.ritual-bar { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
-.ritual-bar h1 { margin: 0; font-size: 24px; }
-.ritual-steps { display: flex; gap: 8px; margin: 0 auto 0 0; padding: 0; list-style: none; }
+.ritual-page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 16px 24px 20px;
+  overflow: hidden;
+  background-color: oklch(0.975 0.02 150);
+  background-image:
+    radial-gradient(900px 480px at 88% -10%, oklch(0.94 0.07 85 / 0.7), transparent 65%),
+    radial-gradient(800px 460px at 0% 100%, oklch(0.94 0.05 155 / 0.65), transparent 65%);
+}
+
+.ritual-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  flex-shrink: 0;
+}
+
+.ritual-bar h1 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.ritual-back {
+  border-color: transparent;
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+
+.ritual-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 auto 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
 .ritual-steps li {
-  padding: 8px 16px; border-radius: var(--radius-pill);
-  background: var(--surface-sunken); color: var(--ink-soft); font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px 6px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 1px 2px oklch(0.3 0.03 160 / 0.05);
 }
-.ritual-steps li.active { background: var(--moss-deep); color: #fff; }
-.ritual-steps li.done { color: var(--moss-deep); }
-.ritual-main { flex: 1; min-height: 0; display: flex; }
+
+.step-num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ritual-steps li.done {
+  color: var(--moss-deep);
+}
+
+.ritual-steps li.done .step-num {
+  background: var(--moss-soft);
+  color: var(--moss-deep);
+}
+
+.ritual-steps li.active {
+  background: var(--moss);
+  color: #fff;
+}
+
+.ritual-steps li.active .step-num {
+  background: oklch(1 0 0 / 0.22);
+  color: #fff;
+}
+
+.ritual-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .ritual-card {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: var(--surface); text-align: center; overflow-y: auto;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  overflow-y: auto;
 }
-.ritual-card h2 { margin: 0; font-size: 34px; }
-.ritual-goal { color: var(--ink-soft); font-size: 19px; }
-.ritual-big { font-size: 26px; font-weight: 700; }
-.ritual-progress { width: min(720px, 90%); height: 18px; border-radius: 9px; background: var(--surface-sunken); overflow: hidden; }
-.ritual-progress-fill { height: 100%; background: var(--moss-deep); transition: width .6s ease; }
-.ritual-garden { width: min(860px, 94%); }
-.reached-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+
+.ritual-card h2 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.ritual-card h2 .app-icon {
+  color: var(--moss);
+}
+
+.ritual-goal {
+  color: var(--ink-soft);
+  font-size: 18px;
+}
+
+.ritual-big {
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.ritual-progress {
+  width: min(720px, 90%);
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.ritual-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--moss), oklch(0.63 0.15 140));
+  transition: width 0.5s var(--ease-out);
+}
+
+.ritual-garden {
+  width: min(860px, 94%);
+}
+
+.reached-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+
 .reached-group {
-  min-width: 220px; padding: 22px; border: 1px solid var(--line); border-top: 8px solid var(--line);
-  border-radius: var(--radius-sm); background: var(--surface-sunken);
+  min-width: 220px;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background:
+    radial-gradient(100% 100% at 50% 0%, color-mix(in oklch, var(--group-color, var(--moss)) 16%, transparent), transparent 70%),
+    var(--surface-sunken);
 }
-.reached-name { font-size: 28px; font-weight: 800; }
-.honor-title { margin: 0; font-size: 24px; color: var(--moss-deep); font-weight: 800; }
-.honor-name { margin: 0; font-size: 52px; font-weight: 800; }
-.coverage { color: var(--ink-faint); }
-.grad-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; }
-.grad-item { font-weight: 700; font-size: 18px; }
-.ritual-foot { display: flex; justify-content: center; gap: 16px; padding-top: 14px; }
-.ritual-nav { min-width: 220px; min-height: 64px; font-size: 19px; }
-.ritual-error { text-align: center; color: var(--ink-soft); padding: 60px 0; }
+
+.reached-group p {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.reached-name {
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.honor-pet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 230px;
+}
+
+.honor-title {
+  margin: 0;
+  color: var(--moss-deep);
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.honor-name {
+  margin: 0;
+  font-size: 54px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.coverage {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.grad-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 22px;
+}
+
+.grad-item {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.ritual-foot {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 16px;
+  flex-shrink: 0;
+}
+
+.ritual-nav {
+  min-width: 220px;
+  min-height: 60px;
+  font-size: 18px;
+  border-radius: 16px;
+}
+
+.ritual-error {
+  padding: 60px 0;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+@media (max-width: 699px) {
+  .ritual-bar {
+    flex-wrap: wrap;
+  }
+
+  .ritual-card h2 {
+    font-size: 24px;
+  }
+
+  .honor-name {
+    font-size: 40px;
+  }
+}
 </style>

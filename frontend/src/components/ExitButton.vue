@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { api, ApiError } from '../api/client'
 import { useToastStore } from '../stores/toast'
+import AppIcon from './AppIcon.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 
 const toast = useToastStore()
@@ -45,6 +46,7 @@ onBeforeUnmount(() => window.removeEventListener('petgarden:request-exit', reque
     aria-label="退出宠物园"
     @click="requestExit"
   >
+    <AppIcon name="logout" :size="16" />
     退出
   </button>
 
@@ -60,7 +62,8 @@ onBeforeUnmount(() => window.removeEventListener('petgarden:request-exit', reque
   <Teleport to="body">
     <div v-if="exited" class="exited-mask" role="status">
       <div class="exited-card">
-        <p class="exited-title">🌱 宠物园已关闭</p>
+        <span class="exited-icon"><AppIcon name="leaf" :size="34" /></span>
+        <p class="exited-title">宠物园已关闭</p>
         <p>数据已保存到 U 盘，现在可以拔下 U 盘了。</p>
       </div>
     </div>
@@ -69,15 +72,24 @@ onBeforeUnmount(() => window.removeEventListener('petgarden:request-exit', reque
 
 <style scoped>
 .exit-btn {
-  min-height: 56px;
-  padding: 0 22px;
-  font-size: 17px;
+  min-height: 46px;
+  padding: 0 14px;
+  border-color: transparent;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.exit-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--danger);
 }
 
 .exited-mask {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 300;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -86,14 +98,25 @@ onBeforeUnmount(() => window.removeEventListener('petgarden:request-exit', reque
 
 .exited-card {
   text-align: center;
-  font-size: 20px;
+  font-size: 18px;
   color: var(--ink-soft);
 }
 
+.exited-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 16px;
+  border-radius: 22px;
+  background: var(--moss-soft);
+  color: var(--moss);
+}
+
 .exited-title {
-  margin-bottom: 10px;
-  font-size: 34px;
-  font-weight: 700;
+  margin-bottom: 8px;
+  font-size: 30px;
+  font-weight: 800;
   color: var(--moss-deep);
 }
 </style>

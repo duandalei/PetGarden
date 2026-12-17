@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { api, ApiError } from '../api/client'
 import type { BatchScoreResponse, BulkPreviewItem, BulkResult, ClassSummary, EcologyData, FairnessItem, SettingsData, Student } from '../api/types'
+import AppIcon from '../components/AppIcon.vue'
 import CelebrationOverlay from '../components/CelebrationOverlay.vue'
 import EmptyState from '../components/EmptyState.vue'
 import GardenScene from '../components/GardenScene.vue'
@@ -18,6 +19,7 @@ import { useCatalogStore } from '../stores/catalog'
 import { useRosterStore } from '../stores/roster'
 import { useToastStore } from '../stores/toast'
 import { useScoring } from '../composables/useScoring'
+import { classColorHex } from '../utils/constants'
 import { formatDelta } from '../utils/format'
 import { computeFitGrid } from '../utils/fitGrid'
 
@@ -69,11 +71,17 @@ const archived = computed(() => classInfo.value?.archived ?? false)
 const gridEl = ref<HTMLElement | null>(null)
 const gridSize = ref({ width: 1600, height: 760 })
 let gridObserver: ResizeObserver | undefined
-const fit = computed(() =>
-  computeFitGrid(students.value.length, gridSize.value.width, gridSize.value.height),
-)
-
 const students = computed(() => roster.studentsOf(classId.value))
+const isCompact = computed(() => students.value.length > 18)
+const fit = computed(() =>
+  computeFitGrid(
+    students.value.length,
+    gridSize.value.width,
+    gridSize.value.height,
+    10,
+    isCompact.value ? 100 : 265,
+  ),
+)
 
 let searchTimer: number | undefined
 
@@ -332,49 +340,106 @@ const NORMAL_SPECIES = [
 <template>
   <div class="class-view">
     <header class="workbench-bar">
-      <button type="button" class="btn btn-small" @click="router.push('/')">← 返回</button>
-      <div class="workbench-title">
-        <h1>{{ classInfo?.name ?? '班级' }}</h1>
-        <span class="workbench-count">{{ students.length }} 名学生</span>
+      <div class="workbench-top">
+        <button type="button" class="btn btn-small workbench-back" @click="router.push('/')">
+          <AppIcon name="arrow-left" :size="16" />
+          返回
+        </button>
+        <div class="workbench-title">
+          <h1>{{ classInfo?.name ?? '班级' }}</h1>
+          <span class="workbench-count">{{ students.length }} 名学生</span>
+        </div>
+        <div class="workbench-tools">
+          <div class="search-box">
+            <AppIcon name="search" :size="17" />
+            <input
+              v-model="search" class="input workbench-search" type="search"
+              placeholder="搜索姓名 / 学号" aria-label="搜索学生"
+            />
+          </div>
+          <select v-model="sort" class="select workbench-sort" aria-label="排序方式">
+            <option value="seat">按座位</option>
+            <option value="name">按姓名</option>
+          </select>
+          <button type="button" class="btn btn-primary btn-small" :disabled="archived" @click="openAdd">
+            <AppIcon name="plus" :size="16" />
+            添加学生
+          </button>
+          <ExitButton />
+        </div>
       </div>
-      <input
-        v-model="search" class="input workbench-search" type="search"
-        placeholder="搜索姓名 / 学号" aria-label="搜索学生"
-      />
-      <select v-model="sort" class="select workbench-sort" aria-label="排序方式">
-        <option value="seat">按座位</option>
-        <option value="name">按姓名</option>
-      </select>
-      <button type="button" class="btn btn-small" :disabled="archived" @click="rollcallOpen = true">随机点名</button>
-      <button
-        type="button" class="btn btn-small" :class="{ 'btn-primary': viewMode === 'groups' }"
-        @click="viewMode = viewMode === 'groups' ? 'grid' : 'groups'"
-      >小组栖息地</button>
-      <button
-        type="button" class="btn btn-small" :class="{ 'btn-primary': viewMode === 'seat' }"
-        @click="viewMode = viewMode === 'seat' ? 'grid' : 'seat'"
-      >座位图</button>
-      <button type="button" class="btn btn-small" :disabled="archived" @click="groupMgrOpen = true">分组</button>
-      <button type="button" class="btn btn-small" @click="router.push(`/ritual/${classId}`)">周五仪式</button>
-      <button type="button" class="btn btn-small" @click="router.push(`/reports/${classId}`)">周报</button>
-      <button type="button" class="btn btn-small" :disabled="archived" @click="batchPraise('class')">全班表扬</button>
-      <button
-        type="button" class="btn btn-small"
-        @click="router.push(`/display/${classId}`)"
-      >
-        大屏展示
-      </button>
-      <button type="button" class="btn btn-primary btn-small" :disabled="archived" @click="openAdd">添加学生</button>
-      <ExitButton />
+
+      <div class="workbench-sub">
+        <div class="segmented" role="group" aria-label="视图切换">
+          <button
+            type="button" class="seg-btn" :class="{ active: viewMode === 'grid' }"
+            :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'"
+          >
+            <AppIcon name="grid" :size="16" />
+            全班
+          </button>
+          <button
+            type="button" class="seg-btn" :class="{ active: viewMode === 'groups' }"
+            :aria-pressed="viewMode === 'groups'" @click="viewMode = 'groups'"
+          >
+            <AppIcon name="habitat" :size="16" />
+            小组栖息地
+          </button>
+          <button
+            type="button" class="seg-btn" :class="{ active: viewMode === 'seat' }"
+            :aria-pressed="viewMode === 'seat'" @click="viewMode = 'seat'"
+          >
+            <AppIcon name="seat" :size="16" />
+            座位图
+          </button>
+        </div>
+        <span class="tool-divider" aria-hidden="true" />
+        <div class="tool-actions">
+          <button type="button" class="btn btn-small tool-btn" :disabled="archived" @click="rollcallOpen = true">
+            <AppIcon name="dice" :size="16" />
+            随机点名
+          </button>
+          <button type="button" class="btn btn-small tool-btn" :disabled="archived" @click="groupMgrOpen = true">
+            <AppIcon name="users" :size="16" />
+            分组
+          </button>
+          <button type="button" class="btn btn-small tool-btn" :disabled="archived" @click="batchPraise('class')">
+            <AppIcon name="sparkles" :size="16" />
+            全班表扬
+          </button>
+          <button type="button" class="btn btn-small tool-btn" @click="router.push(`/ritual/${classId}`)">
+            <AppIcon name="star" :size="16" />
+            周五仪式
+          </button>
+          <button type="button" class="btn btn-small tool-btn" @click="router.push(`/reports/${classId}`)">
+            <AppIcon name="chart" :size="16" />
+            周报
+          </button>
+          <button
+            type="button" class="btn btn-small tool-btn tool-wide"
+            @click="router.push(`/display/${classId}`)"
+          >
+            <AppIcon name="screen" :size="16" />
+            大屏展示
+          </button>
+        </div>
+      </div>
     </header>
 
-    <p v-if="archived" class="archived-banner">📦 这个班级已归档，只读查看；新学期请在周报页开新班。</p>
+    <p v-if="archived" class="archived-banner">
+      <AppIcon name="archive" :size="17" />
+      这个班级已归档，只读查看；新学期请在周报页开新班。
+    </p>
 
     <div v-if="ecology && !ecology.weekly_event.disabled" class="event-banner">
-      <span class="event-icon">{{ ecology.weekly_event.icon }}</span>
+      <span class="event-icon" aria-hidden="true">{{ ecology.weekly_event.icon }}</span>
       <div class="event-main">
-        <strong>本周事件 · {{ ecology.weekly_event.name }}</strong>
-        <span>{{ ecology.weekly_event.goal_text }}</span>
+        <div class="event-title-row">
+          <strong>本周事件 · {{ ecology.weekly_event.name }}</strong>
+          <span v-if="ecology.weekly_event.completed" class="event-done">已完成</span>
+          <span v-else class="event-remaining">还差 {{ ecology.weekly_event.remaining }}</span>
+        </div>
+        <span class="event-goal">{{ ecology.weekly_event.goal_text }}</span>
         <div class="event-progress">
           <div
             class="event-progress-fill"
@@ -382,8 +447,6 @@ const NORMAL_SPECIES = [
           />
         </div>
       </div>
-      <span v-if="ecology.weekly_event.completed" class="event-done">已完成 🎉</span>
-      <span v-else class="event-remaining">还差 {{ ecology.weekly_event.remaining }}</span>
       <button
         v-if="!archived && ecology.weekly_event.swaps_left > 0" type="button"
         class="btn btn-small" @click="swapEvent"
@@ -396,14 +459,19 @@ const NORMAL_SPECIES = [
     </div>
 
     <div v-if="fairness.length && !archived" class="fairness-bar" aria-label="教师提醒">
-      <span class="fairness-title">💡 教师提醒</span>
+      <span class="fairness-title">
+        <AppIcon name="bulb" :size="16" />
+        教师提醒
+      </span>
       <span v-for="item in fairness" :key="item.key" class="fairness-item">
         {{ item.text }}
-        <button type="button" class="fairness-dismiss" aria-label="本周不再提醒" @click="dismissFairness(item)">✕</button>
+        <button type="button" class="fairness-dismiss" aria-label="本周不再提醒" @click="dismissFairness(item)">
+          <AppIcon name="x" :size="14" />
+        </button>
       </span>
     </div>
 
-    <div v-if="loading" class="workbench-grid" aria-hidden="true">
+    <div v-if="loading" class="workbench-grid skeleton-grid" aria-hidden="true">
       <div v-for="i in 8" :key="i" class="skeleton-card card" />
     </div>
 
@@ -440,11 +508,12 @@ const NORMAL_SPECIES = [
       </div>
       <section
         v-for="g in ecology?.groups ?? []" :key="g.id" class="habitat"
-        :style="{ borderTopColor: g.color }"
+        :style="{ '--group-color': classColorHex(g.color) }"
       >
         <header class="habitat-head">
+          <span class="group-dot" aria-hidden="true" />
           <h2>{{ g.name }}</h2>
-          <span class="habitat-stage">{{ g.stage_name }}{{ g.reached ? ' · 已达标 ⭐' : '' }}</span>
+          <span class="habitat-stage">{{ g.stage_name }}{{ g.reached ? ' · 已达标' : '' }}</span>
           <div class="habitat-progress">
             <div class="habitat-progress-fill" :style="{ width: `${Math.round(g.stage_progress * 100)}%` }" />
           </div>
@@ -493,7 +562,7 @@ const NORMAL_SPECIES = [
         :reaction="roster.reactions[s.id] ?? null"
         :disabled="scoring.isPending(s.id)"
         :pet-size="fit.petSize"
-        :compact="students.length > 18"
+        :compact="isCompact"
         @reason="(direction) => onReason(s, direction)"
         @open="openDrawer(s)"
         @toggle-present="togglePresent(s)"
@@ -653,52 +722,196 @@ const NORMAL_SPECIES = [
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  padding: 16px 24px 20px;
+  padding: 14px 20px 16px;
   overflow: hidden;
 }
 
 .workbench-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 10px;
-  margin-bottom: 18px;
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.workbench-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.workbench-back {
+  flex-shrink: 0;
+  padding: 0 14px;
+  border-color: transparent;
+  background: var(--surface);
+  color: var(--ink-soft);
 }
 
 .workbench-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
+  min-width: 0;
   margin-right: auto;
 }
 
 .workbench-title h1 {
-  font-family: var(--font-display);
+  overflow: hidden;
   font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .workbench-count {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.workbench-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
   color: var(--ink-faint);
-  font-size: 13px;
+}
+
+.search-box .app-icon {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
 }
 
 .workbench-search {
-  width: 200px;
+  width: 210px;
+  min-height: 46px;
+  padding: 8px 12px 8px 36px;
+  border-radius: 11px;
 }
 
 .workbench-sort {
-  width: 110px;
+  width: 112px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 11px;
+}
+
+.workbench-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px oklch(0.3 0.03 160 / 0.04);
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out);
+}
+
+.seg-btn:hover {
+  background: var(--surface-sunken);
+  color: var(--ink);
+}
+
+.seg-btn.active {
+  background: var(--moss);
+  color: #fff;
+  box-shadow: 0 1px 2px oklch(0.3 0.06 155 / 0.25);
+}
+
+.seg-btn.active:hover {
+  background: var(--moss-deep);
+  color: #fff;
+}
+
+.tool-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--line-strong);
+}
+
+.tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tool-btn {
+  min-height: 44px;
+  gap: 5px;
+  padding: 0 11px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+
+.tool-btn:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.tool-wide {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--moss-deep);
 }
 
 .workbench-grid {
   display: grid;
   flex: 1;
   min-height: 0;
+  min-width: 0;
   gap: 10px;
+  overflow: hidden;
+}
+
+.skeleton-grid {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-auto-rows: 170px;
 }
 
 .skeleton-card {
-  height: 280px;
+  height: 100%;
+  border-color: transparent;
   background: var(--surface-sunken);
   animation: skeleton 1.2s ease-in-out infinite;
 }
@@ -718,10 +931,11 @@ const NORMAL_SPECIES = [
 
 .workbench-error {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 12px;
-  padding: 60px 0;
   color: var(--ink-soft);
 }
 
@@ -732,23 +946,32 @@ const NORMAL_SPECIES = [
   z-index: 70;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 10px 10px 18px;
-  border: 1px solid var(--line);
+  gap: 12px;
+  padding: 8px 8px 8px 18px;
   border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--sidebar);
+  color: var(--on-sidebar);
+  font-weight: 600;
   transform: translateX(-50%);
   box-shadow: var(--shadow-pop);
 }
 
 .undo-bar .btn {
-  min-height: 52px;
+  min-height: 42px;
+  border-color: transparent;
+  background: oklch(1 0 0 / 0.12);
+  color: var(--on-sidebar);
+}
+
+.undo-bar .btn:hover:not(:disabled) {
+  border-color: transparent;
+  background: oklch(1 0 0 / 0.22);
+  color: var(--on-sidebar);
 }
 
 .snackbar-enter-active,
 .snackbar-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out);
 }
 
 .snackbar-enter-from,
@@ -763,31 +986,33 @@ const NORMAL_SPECIES = [
   margin-bottom: 16px;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--surface-sunken);
 }
 
 .add-tab {
   flex: 1;
-  min-height: 52px;
+  min-height: 46px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--ink-soft);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .add-tab.active {
   background: var(--surface);
   color: var(--moss-deep);
+  box-shadow: 0 1px 3px oklch(0.3 0.03 160 / 0.1);
 }
 
 .bulk-preview {
   max-height: 180px;
   overflow-y: auto;
   padding: 10px 12px;
-  border: 1px dashed var(--line);
+  border: 1px dashed var(--line-strong);
   border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
   font-size: 13px;
 }
 
@@ -800,54 +1025,271 @@ const NORMAL_SPECIES = [
   color: var(--danger);
 }
 
-
 .archived-banner {
-  margin: 0 0 10px; padding: 10px 16px; border-radius: var(--radius-sm);
-  background: var(--surface-sunken); color: var(--ink-soft); font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
 }
+
 .event-banner {
-  display: flex; align-items: center; gap: 14px; margin-bottom: 10px;
-  padding: 10px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   background: var(--surface);
+  box-shadow: 0 1px 2px oklch(0.3 0.03 160 / 0.04);
 }
-.event-banner.muted { color: var(--ink-faint); }
-.event-icon { font-size: 30px; }
-.event-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.event-main span { color: var(--ink-soft); font-size: 13px; }
-.event-progress { height: 10px; border-radius: 5px; background: var(--surface-sunken); overflow: hidden; }
-.event-progress-fill { height: 100%; border-radius: 5px; background: var(--moss-deep); transition: width .5s ease; }
-.event-remaining, .event-done { font-weight: 700; white-space: nowrap; }
+
+.event-banner.muted {
+  color: var(--ink-faint);
+}
+
+.event-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--sun-soft);
+  font-size: 22px;
+}
+
+.event-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.event-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+
+.event-title-row strong {
+  font-weight: 800;
+}
+
+.event-goal {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.event-progress {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.event-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--moss), oklch(0.63 0.15 140));
+  transition: width 0.45s var(--ease-out);
+}
+
+.event-remaining,
+.event-done {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.event-remaining {
+  background: var(--sun-soft);
+  color: oklch(0.42 0.08 70);
+}
+
+.event-done {
+  background: var(--moss-soft);
+  color: var(--moss-deep);
+}
+
 .fairness-bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px;
-  padding: 8px 14px; border: 1px dashed var(--line); border-radius: var(--radius-sm);
-  background: var(--surface-sunken); font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-bottom: 10px;
+  padding: 7px 12px;
+  border: 1px solid oklch(0.89 0.05 85);
+  border-radius: 12px;
+  background: var(--warning-soft);
+  font-size: 13px;
 }
-.fairness-title { font-weight: 700; }
+
+.fairness-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: oklch(0.38 0.07 70);
+  font-weight: 800;
+}
+
 .fairness-item {
-  display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px;
-  border-radius: var(--radius-pill); background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-soft);
 }
+
 .fairness-dismiss {
-  width: 36px; height: 36px; border: 0; border-radius: 50%;
-  background: var(--surface-sunken); color: var(--ink-soft);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-faint);
 }
-.groups-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px; }
-.groups-garden { max-height: 180px; }
-.groups-empty { text-align: center; padding: 40px 0; color: var(--ink-soft); }
+
+.fairness-dismiss:hover {
+  background: var(--surface-sunken);
+  color: var(--ink);
+}
+
+.groups-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding-bottom: 8px;
+  overflow-y: auto;
+}
+
+.groups-garden {
+  max-height: 170px;
+  flex-shrink: 0;
+}
+
+.groups-empty {
+  padding: 40px 0;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.groups-empty .btn {
+  margin-top: 12px;
+}
+
 .habitat {
-  border: 1px solid var(--line); border-top: 6px solid var(--line);
-  border-radius: var(--radius-sm); background: var(--surface); padding: 12px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 1px 2px oklch(0.3 0.03 160 / 0.04);
 }
-.habitat-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
-.habitat-head h2 { margin: 0; font-size: 18px; }
-.habitat-stage { color: var(--moss-deep); font-weight: 700; white-space: nowrap; }
-.habitat-progress { flex: 1; height: 10px; border-radius: 5px; background: var(--surface-sunken); overflow: hidden; }
-.habitat-progress-fill { height: 100%; background: var(--moss-deep); transition: width .5s ease; }
-.habitat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.batch-bar { bottom: 88px; }
+
+.habitat-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.group-dot {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--group-color, var(--moss));
+}
+
+.habitat-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.habitat-stage {
+  color: var(--moss-deep);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.habitat-progress {
+  flex: 1;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.habitat-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--group-color, var(--moss-deep));
+  transition: width 0.45s var(--ease-out);
+}
+
+.habitat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+
+.batch-bar {
+  bottom: 86px;
+}
+
+@media (max-width: 1099px) {
+  .workbench-top {
+    flex-wrap: wrap;
+  }
+
+  .workbench-tools {
+    flex-wrap: wrap;
+  }
+
+  .workbench-search {
+    width: 170px;
+  }
+}
 
 @media (max-width: 599px) {
+  .class-view {
+    padding: 12px 12px 16px;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+
   .workbench-search {
+    width: 100%;
+  }
+
+  .workbench-tools {
     width: 100%;
   }
 }

@@ -11,23 +11,22 @@ body {
 }
 
 body {
-  background: var(--paper);
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(900px 480px at 88% -8%, oklch(0.92 0.055 150 / 0.55), transparent 65%),
+    radial-gradient(720px 420px at -8% 4%, oklch(0.94 0.04 215 / 0.45), transparent 65%);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: 16px;
-  line-height: 1.6;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.22;
-  background-image: radial-gradient(var(--line-strong) 0.55px, transparent 0.55px);
-  background-size: 18px 18px;
+::selection {
+  background: var(--moss-soft);
+  color: var(--moss-deep);
 }
 
 #app {
@@ -42,6 +41,7 @@ h3,
 h4 {
   margin: 0;
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 p {
@@ -62,11 +62,11 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.4;
+  opacity: 0.42;
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -75,7 +75,7 @@ img {
 }
 
 .num-display {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 

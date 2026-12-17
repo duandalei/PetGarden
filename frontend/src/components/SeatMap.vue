@@ -16,11 +16,12 @@ const emit = defineEmits<{ changed: []; open: [student: Student] }>()
 const toast = useToastStore()
 const selected = ref<number | null>(null)
 
+const MAX_SEATS = 20
 const rows = computed(() =>
-  Math.max(4, ...props.students.map((s) => s.seat_row ?? 0)) + (props.editable ? 1 : 0),
+  Math.min(MAX_SEATS, Math.max(4, ...props.students.map((s) => s.seat_row ?? 0)) + (props.editable ? 1 : 0)),
 )
 const cols = computed(() =>
-  Math.max(6, ...props.students.map((s) => s.seat_col ?? 0)) + (props.editable ? 1 : 0),
+  Math.min(MAX_SEATS, Math.max(6, ...props.students.map((s) => s.seat_col ?? 0)) + (props.editable ? 1 : 0)),
 )
 const cellMap = computed(() => {
   const map = new Map<string, Student>()
@@ -119,8 +120,12 @@ async function clearSeat() {
   gap: 8px;
 }
 .hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0;
-  color: var(--ink-faint);
+  color: var(--ink-soft);
   font-size: 13px;
 }
 .unseated {
@@ -156,16 +161,19 @@ async function clearSeat() {
   justify-content: center;
   gap: 2px;
   min-height: 72px;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius-sm);
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
   background: var(--surface-sunken);
+  transition: border-color 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
 }
 .seat-cell.occupied {
   border-style: solid;
+  border-color: var(--line);
   background: var(--surface);
 }
 .seat-cell.target {
-  border-color: var(--moss-deep);
+  border-color: var(--moss);
+  background: var(--moss-soft);
 }
 .seat-name {
   font-weight: 700;
@@ -177,12 +185,14 @@ async function clearSeat() {
 }
 .podium {
   margin: 0;
-  padding: 8px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
+  padding: 9px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
   text-align: center;
   letter-spacing: 1em;
   color: var(--ink-soft);
+  font-size: 13px;
   font-weight: 700;
 }
 </style>

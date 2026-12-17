@@ -177,6 +177,7 @@ onUnmounted(() => {
     viewBox="0 0 200 200"
     :width="size"
     :height="size"
+    :style="{ width: `${size}px`, height: `${size}px`, flexShrink: '0' }"
     v-bind="decorative ? { 'aria-hidden': 'true' } : { role: 'img', 'aria-label': ariaLabel }"
   >
     <g

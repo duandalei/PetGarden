@@ -5,54 +5,76 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 56px;
-  padding: 0 22px;
-  border: 1px solid var(--line);
+  min-height: 52px;
+  padding: 0 20px;
+  border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
   transition:
-    transform 0.12s ease,
-    box-shadow 0.12s ease,
-    background 0.12s ease;
+    transform 0.15s var(--ease-out),
+    box-shadow 0.15s var(--ease-out),
+    background-color 0.15s var(--ease-out),
+    border-color 0.15s var(--ease-out),
+    color 0.15s var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(63, 52, 35, 0.09);
+  border-color: var(--moss);
+  background: var(--moss-soft);
+  color: var(--moss-deep);
 }
 
 .btn:active:not(:disabled) {
   transform: translateY(1px);
-  box-shadow: none;
 }
 
 .btn-primary {
   border-color: var(--moss);
   background: var(--moss);
-  color: #fffdf7;
+  color: #fff;
+  box-shadow: 0 2px 0 oklch(0.32 0.08 155 / 0.35);
 }
 
 .btn-primary:hover:not(:disabled) {
+  border-color: var(--moss-deep);
   background: var(--moss-deep);
+  color: #fff;
 }
 
 .btn-danger {
   border-color: var(--danger);
+  background: var(--surface);
   color: var(--danger);
 }
 
 .btn-danger:hover:not(:disabled) {
+  border-color: var(--danger);
   background: var(--danger);
-  color: #fffdf7;
+  color: #fff;
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--surface-sunken);
+  color: var(--ink);
 }
 
 .btn-small {
-  min-height: 52px;
-  padding: 0 16px;
-  font-size: 15px;
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 14px;
+  border-radius: 11px;
 }
 
 .field {
@@ -65,24 +87,31 @@
 .field label {
   color: var(--ink-soft);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .input,
 .textarea,
 .select {
   width: 100%;
-  min-height: 52px;
+  min-height: 48px;
   padding: 10px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
+  transition: border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--ink-faint);
 }
 
 .textarea {
   min-height: 120px;
   resize: vertical;
+  line-height: 1.6;
 }
 
 .input:focus,
@@ -90,6 +119,7 @@
 .select:focus {
   border-color: var(--moss);
   outline: none;
+  box-shadow: 0 0 0 3px oklch(0.47 0.115 155 / 0.18);
 }
 
 .card {
@@ -102,12 +132,13 @@
 .dialog-mask {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(37, 42, 38, 0.38);
+  background: var(--overlay);
+  animation: overlay-in 0.18s ease-out both;
 }
 
 .dialog {
@@ -119,12 +150,14 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  padding: 24px;
+  padding: 26px;
+  animation: dialog-in 0.22s var(--ease-out) both;
 }
 
 .dialog h2 {
   margin-bottom: 16px;
-  font-size: 20px;
+  font-size: 21px;
+  font-weight: 800;
 }
 
 .dialog-actions {
@@ -134,16 +167,33 @@
   margin-top: 20px;
 }
 
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 10px;
+  padding: 2px 9px;
   border-radius: var(--radius-pill);
   background: var(--moss-soft);
   color: var(--moss-deep);
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.5;
   white-space: nowrap;
 }
 
@@ -160,5 +210,12 @@
   height: 100%;
   border-radius: inherit;
   background: var(--moss);
-  transition: width 0.22s ease;
+  transition: width 0.25s var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-mask,
+  .dialog {
+    animation: none;
+  }
 }

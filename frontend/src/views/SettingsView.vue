@@ -4,6 +4,7 @@ import { onMounted, ref } from 'vue'
 import { api, ApiError } from '../api/client'
 import type { BackupInfo, SettingsData } from '../api/types'
 import { useToastStore } from '../stores/toast'
+import AppIcon from '../components/AppIcon.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ExitButton from '../components/ExitButton.vue'
 import { useReducedMotion } from '../composables/useReducedMotion'
@@ -144,21 +145,28 @@ async function importData() {
     importing.value = false
   }
 }
-
 </script>
 
 <template>
   <div class="settings-page">
     <header class="settings-head">
-      <h1>设置</h1>
+      <div>
+        <h1>设置</h1>
+        <p class="settings-sub">动效偏好、数据备份与故障排查</p>
+      </div>
       <ExitButton />
     </header>
+
     <p v-if="settings?.startup_notice" class="startup-notice" role="status">
-      {{ settings.startup_notice }}
+      <AppIcon name="bulb" :size="18" />
+      <span>{{ settings.startup_notice }}</span>
     </p>
 
-    <section class="card settings-section">
-      <h2>偏好</h2>
+    <section class="settings-section">
+      <header class="section-head">
+        <span class="section-icon"><AppIcon name="sparkles" :size="18" /></span>
+        <h2>偏好</h2>
+      </header>
       <div class="field">
         <label for="motion-pref">动效</label>
         <select id="motion-pref" v-model="motionPref" class="select">
@@ -170,18 +178,31 @@ async function importData() {
       <button type="button" class="btn btn-primary" @click="saveProfile">保存</button>
     </section>
 
-    <section class="card settings-section">
-      <h2>数据</h2>
-      <p class="settings-note">{{ settings?.data_location }}</p>
+    <section class="settings-section">
+      <header class="section-head">
+        <span class="section-icon"><AppIcon name="archive" :size="18" /></span>
+        <h2>数据与备份</h2>
+      </header>
+      <p class="data-location">
+        <AppIcon name="shield" :size="15" />
+        {{ settings?.data_location }}
+      </p>
       <div class="settings-row">
-        <button type="button" class="btn" @click="exportData">导出到 U 盘</button>
-        <button type="button" class="btn" @click="manualBackup">立即备份</button>
+        <button type="button" class="btn" @click="exportData">
+          <AppIcon name="download" :size="16" />
+          导出到 U 盘
+        </button>
+        <button type="button" class="btn" @click="manualBackup">
+          <AppIcon name="plus" :size="16" />
+          立即备份
+        </button>
       </div>
+
       <h3 class="backup-title">自动备份（点按可恢复）</h3>
       <p v-if="backups.length === 0" class="settings-note">还没有备份，程序会在使用中自动备份。</p>
       <ul v-else class="backup-list">
         <li v-for="b in backups" :key="b.filename">
-          <span>{{ backupLabel(b) }}</span>
+          <span class="backup-label">{{ backupLabel(b) }}</span>
           <button
             type="button"
             class="btn btn-small"
@@ -192,10 +213,15 @@ async function importData() {
           </button>
         </li>
       </ul>
+
       <div class="import-box">
+        <h3>从备份文件导入</h3>
         <p class="settings-note">导入会替换当前全部数据，建议先导出备份。导入前会自动备份当前数据。</p>
-        <input type="file" accept="application/json,.json" aria-label="选择备份文件" @change="onFileChange" />
-        <div class="field" style="margin-top: 10px">
+        <input
+          class="file-input" type="file" accept="application/json,.json"
+          aria-label="选择备份文件" @change="onFileChange"
+        />
+        <div class="field import-confirm-field">
           <label for="import-confirm">输入 REPLACE 以确认</label>
           <input id="import-confirm" v-model="importConfirm" class="input" autocomplete="off" />
         </div>
@@ -205,28 +231,39 @@ async function importData() {
       </div>
     </section>
 
-    <section class="card settings-section">
-      <h2>第二备份与故障排查</h2>
-      <p v-if="settings?.backup_reminder_due" class="settings-note">
-        🛟 距上次导出已超过一周，建议导出一份复制到第二只 U 盘或电脑。
+    <section class="settings-section">
+      <header class="section-head">
+        <span class="section-icon"><AppIcon name="shield" :size="18" /></span>
+        <h2>第二备份与故障排查</h2>
+      </header>
+      <p v-if="settings?.backup_reminder_due" class="settings-note reminder-note">
+        距上次导出已超过一周，建议导出一份复制到第二只 U 盘或电脑。
       </p>
       <p v-else class="settings-note">上次导出：{{ settings?.last_export_at?.slice(0, 10) ?? '暂无' }}</p>
       <div class="settings-row">
         <button type="button" class="btn" @click="exportData">导出第二备份</button>
         <button type="button" class="btn" @click="exportDiagnostics">一键导出诊断包</button>
-        <button type="button" class="btn" @click="toggleLogs">{{ logsOpen ? '收起日志' : '查看最近日志' }}</button>
+        <button
+          type="button" class="btn btn-ghost log-toggle" :aria-expanded="logsOpen"
+          @click="toggleLogs"
+        >
+          {{ logsOpen ? '收起日志' : '查看最近日志' }}
+        </button>
       </div>
       <pre v-if="logsOpen" class="log-view">{{ logLines.join('\n') || '暂无日志。' }}</pre>
       <p class="settings-note">诊断包只含版本、数量统计与日志，不含学生姓名和分数明细，可放心发给维护者。</p>
     </section>
 
-    <section class="card settings-section">
-      <h2>关于</h2>
-      <p class="settings-note">
-        PetGarden v{{ settings?.version }}（构建于 {{ settings?.build_time }}）。
-        数据保存在 U 盘里，不联网、不上传。
-      </p>
+    <section class="settings-section about-section">
+      <div>
+        <h2>PetGarden</h2>
+        <p class="settings-note">
+          v{{ settings?.version }}（构建于 {{ settings?.build_time }}）。数据保存在 U 盘里，不联网、不上传。
+        </p>
+      </div>
+      <AppIcon name="leaf" :size="28" class="about-leaf" />
     </section>
+
     <ConfirmDialog
       :open="restoreTarget !== null"
       title="恢复到这个备份？"
@@ -239,33 +276,116 @@ async function importData() {
 </template>
 
 <style scoped>
+.settings-page {
+  max-width: 780px;
+  padding: 36px 40px 56px;
+}
+
 .settings-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.settings-head h1 {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.settings-sub {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 15px;
 }
 
 .startup-notice {
-  padding: 14px 18px;
-  border-radius: 14px;
-  background: var(--sun-soft, #fdf3d8);
-  color: var(--ink-soft);
-  font-size: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid oklch(0.87 0.07 85);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: oklch(0.38 0.06 70);
+  font-size: 14px;
 }
 
-.log-view {
-  max-height: 320px; overflow: auto; padding: 12px; border-radius: var(--radius-sm);
-  background: var(--surface-sunken); font-size: 12px; white-space: pre-wrap; word-break: break-all;
+.settings-section {
+  margin-bottom: 16px;
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
+
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.section-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--moss-soft);
+  color: var(--moss-deep);
+}
+
+.settings-section h2 {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.data-location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.settings-note {
+  margin-bottom: 12px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.log-toggle {
+  border-color: transparent;
+}
+
 .backup-title {
-  margin: 18px 0 8px;
-  font-size: 17px;
+  margin: 4px 0 10px;
+  font-size: 15px;
+  font-weight: 800;
 }
 
 .backup-list {
   display: grid;
-  gap: 8px;
-  margin: 0;
+  gap: 6px;
+  margin: 0 0 18px;
   padding: 0;
   list-style: none;
 }
@@ -275,57 +395,98 @@ async function importData() {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 8px 8px 8px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  font-size: 15px;
   color: var(--ink-soft);
+  font-size: 14px;
 }
 
-.settings-page {
-  max-width: 640px;
-  padding: 28px;
-}
-
-.settings-page h1 {
-  margin-bottom: 20px;
-  font-family: var(--font-display);
-  font-size: 30px;
-}
-
-.settings-section {
-  margin-bottom: 18px;
-  padding: 20px;
-}
-
-.settings-section h2 {
-  margin-bottom: 14px;
-  font-size: 17px;
-}
-
-.settings-note {
-  margin-bottom: 12px;
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.settings-note code {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--surface-sunken);
-  font-size: 12px;
-}
-
-.settings-row {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 16px;
+.backup-label {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .import-box {
-  padding: 14px;
-  border: 1px dashed var(--line);
+  padding: 16px;
+  border: 1px dashed var(--line-strong);
   border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.import-box h3 {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.file-input {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.import-confirm-field {
+  max-width: 280px;
+  margin-bottom: 12px;
+}
+
+.reminder-note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warning-soft);
+  color: oklch(0.38 0.06 70);
+}
+
+.log-view {
+  max-height: 320px;
+  margin: 0 0 12px;
+  overflow: auto;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--sidebar);
+  color: oklch(0.9 0.02 155);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.about-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--sidebar);
+  border-color: transparent;
+  color: var(--on-sidebar);
+}
+
+.about-section h2 {
+  color: var(--on-sidebar);
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+.about-section .settings-note {
+  margin: 4px 0 0;
+  color: var(--on-sidebar-soft);
+}
+
+.about-leaf {
+  color: oklch(0.75 0.12 145);
+  flex-shrink: 0;
+}
+
+@media (max-width: 599px) {
+  .settings-page {
+    padding: 24px 16px 40px;
+  }
 }
 </style>

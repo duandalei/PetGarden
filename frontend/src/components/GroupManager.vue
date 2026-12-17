@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { api, ApiError } from '../api/client'
 import type { EcologyData, Student } from '../api/types'
 import { useToastStore } from '../stores/toast'
+import { classColorHex } from '../utils/constants'
 
 const props = defineProps<{
   open: boolean
@@ -117,9 +118,10 @@ async function deleteGroup(id: number) {
 
           <section
             v-for="g in groups" :key="g.id" class="group-col"
-            :style="{ borderTopColor: g.color }" @click="assignTo(g.id)"
+            :style="{ '--group-color': classColorHex(g.color) }" @click="assignTo(g.id)"
           >
             <div class="group-head">
+              <span class="group-dot" aria-hidden="true" />
               <input
                 class="group-name" :value="g.name" maxlength="20" aria-label="小组名称"
                 @click.stop @change="renameGroup(g.id, ($event.target as HTMLInputElement).value)"
@@ -158,8 +160,9 @@ async function deleteGroup(id: number) {
   overflow-y: auto;
 }
 .hint {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
   font-size: 13px;
+  line-height: 1.6;
 }
 .auto-row {
   display: flex;
@@ -181,10 +184,21 @@ async function deleteGroup(id: number) {
   min-height: 120px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-top: 6px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--surface-sunken);
   cursor: pointer;
+  transition: border-color 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
+}
+.group-col:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.group-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--group-color, var(--moss));
 }
 .group-col h3 {
   margin: 0 0 10px;
@@ -213,21 +227,26 @@ async function deleteGroup(id: number) {
 }
 .stage {
   color: var(--moss-deep);
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
 }
 .chip {
-  min-height: 52px;
+  min-height: 48px;
   margin: 0 6px 8px 0;
-  padding: 8px 16px;
-  border: 1px solid var(--line);
+  padding: 8px 15px;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--surface);
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.chip:hover {
+  border-color: var(--moss);
 }
 .chip.selected {
-  border-color: var(--moss-deep);
-  background: var(--moss-deep);
+  border-color: var(--moss);
+  background: var(--moss);
   color: #fff;
   font-weight: 700;
 }

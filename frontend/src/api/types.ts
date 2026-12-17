@@ -208,7 +208,8 @@ export interface GroupInfo {
   color: string
   sort_order: number
   member_ids: number[]
-  stage: number
+  stage_index?: number
+  stage?: number
   stage_name: string
   stage_progress: number
   reached: boolean
