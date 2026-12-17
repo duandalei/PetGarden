@@ -11,6 +11,20 @@ datas = [
     (str(ROOT / "frontend" / "dist"), "frontend-dist"),
     (str(ROOT / "migrations"), "migrations"),
 ]
+binaries = []
+
+# pywebview/pythonnet/clr_loader 带原生 DLL 与运行时文件，默认收集容易
+# 漏或放错位置（实机报 Python.Runtime.Loader.Initialize 解析失败），
+# 用 collect_all 整包收集 datas/binaries/hiddenimports。
+try:
+    from PyInstaller.utils.hooks import collect_all
+
+    for _pkg in ("webview", "pythonnet", "clr_loader"):
+        _datas, _binaries, _hidden = collect_all(_pkg)
+        datas += _datas
+        binaries += _binaries
+except Exception:
+    pass
 
 hiddenimports = [
     "webview",
@@ -28,7 +42,7 @@ hiddenimports = [
 a = Analysis(
     [str(ROOT / "packaging" / "launcher_entry.py")],
     pathex=[str(ROOT / "src")],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

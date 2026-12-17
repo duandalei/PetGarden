@@ -224,6 +224,28 @@ def edge_args(edge: Path, url: str, profile_dir: Path) -> list[str]:
     ]
 
 
+def find_window_by_title(title: str) -> int | None:
+    """按标题找顶层窗口句柄（Windows）；找不到返回 None。"""
+    if sys.platform != "win32":
+        return None
+    with contextlib.suppress(Exception):
+        import ctypes
+
+        hwnd = ctypes.windll.user32.FindWindowW(None, title)
+        return int(hwnd) if hwnd else None
+    return None
+
+
+def window_alive(hwnd: int) -> bool:
+    if sys.platform != "win32":
+        return False
+    with contextlib.suppress(Exception):
+        import ctypes
+
+        return bool(ctypes.windll.user32.IsWindow(hwnd))
+    return False
+
+
 # ---------------------------------------------------------------- 启动流程
 class PortableRuntime:
     def __init__(self, settings: Settings) -> None:
@@ -236,6 +258,7 @@ class PortableRuntime:
         self.shutdown_event = threading.Event()
         self.window = None
         self.edge_process: subprocess.Popen | None = None
+        self.edge_profile: Path | None = None
         self.db_mtime_at_start: float | None = None
         self._shutdown_started = False
 
@@ -320,19 +343,26 @@ class PortableRuntime:
         self.shutdown_event.set()
 
     def _kill_edge(self) -> None:
-        proc = self.edge_process
-        if proc is None:
-            return
-        try:
-            if sys.platform == "win32":
+        """结束 Edge 降级窗口。Popen 句柄只是启动/转交进程，不可靠；
+        按 --user-data-dir 匹配真实进程，且只匹配本程序的 profile，
+        不误杀老师自己打开的 Edge。"""
+        if sys.platform == "win32" and self.edge_profile is not None:
+            profile = str(self.edge_profile).replace("'", "''")
+            script = (
+                "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+                f"Where-Object {{ $_.CommandLine -like '*--user-data-dir={profile}*' }} | "
+                "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+            )
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                 subprocess.run(
-                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                    capture_output=True, timeout=10, check=False,
+                    ["powershell", "-NoProfile", "-Command", script],
+                    capture_output=True, timeout=15, check=False,
                 )
-            else:
+            return
+        proc = self.edge_process
+        if proc is not None:
+            with contextlib.suppress(OSError):
                 proc.terminate()
-        except (OSError, subprocess.TimeoutExpired):
-            pass
 
     def open_window(self, splash: Splash) -> str:
         """打开全屏窗口，返回实际形态：webview / edge / browser。"""
@@ -375,17 +405,32 @@ class PortableRuntime:
         if edge is not None:
             profile = self.settings.runtime_dir / "browser-profile"
             profile.mkdir(parents=True, exist_ok=True)
+            self.edge_profile = profile
             self.edge_process = subprocess.Popen(edge_args(edge, self.url, profile))
             splash.close()
             logger.info("window mode: edge app fallback")
-            # 等退出按钮触发收尾，或老师直接关掉 Edge 窗口
+            # Edge 的 Popen 进程常在转交后提前退出，不能用它判断窗口关闭
+            # （实机事故：0.5 秒误判关窗停服务，页面主体空白）。
+            # 改为监测标题为 WINDOW_TITLE 的真实窗口：出现过又消失才收尾；
+            # 一直找不到窗口也不停服务，等退出按钮触发。
+            hwnd: int | None = None
+            deadline = time.monotonic() + 20.0
             while not self.shutdown_event.is_set():
-                if self.edge_process.poll() is not None:
+                if hwnd is None:
+                    hwnd = find_window_by_title(WINDOW_TITLE)
+                    if hwnd is not None:
+                        logger.info("edge window found hwnd=%s", hwnd)
+                    elif time.monotonic() > deadline:
+                        logger.warning("edge window not found by title; serving until exit button")
+                        break
+                elif not window_alive(hwnd):
+                    logger.info("edge window closed")
                     if not self._shutdown_started:
                         self.request_shutdown()
                     break
                 self.shutdown_event.wait(timeout=0.5)
-            self.shutdown_event.wait(timeout=10)
+            while not self.shutdown_event.wait(timeout=0.5):
+                pass
             return "edge"
         # 最后降级：默认浏览器（功能完整，全屏需老师点页面内按钮）
         splash.close()
