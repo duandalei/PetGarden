@@ -97,7 +97,45 @@ def week_bounds_utc(monday) -> tuple[str, str]:
     return start.astimezone(UTC).strftime(fmt), end.astimezone(UTC).strftime(fmt)
 
 
+def _parse_utc(value: str) -> datetime:
+    """解析历史/当前时间戳：兼容 ISO Z、带偏移与旧版 SQLite 'YYYY-MM-DD HH:MM:SS'。"""
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
+            try:
+                dt = datetime.strptime(value.strip(), fmt)
+                break
+            except ValueError:
+                continue
+        else:
+            raise
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
 def local_date_of(created_at_utc: str):
-    """UTC ISO 串 -> 本地 date（事件按本地日封顶/分布统计用）。"""
-    dt = datetime.strptime(created_at_utc, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    """UTC 时间戳 -> 本地 date（事件按本地日封顶/分布统计用）。"""
+    dt = _parse_utc(created_at_utc)
     return dt.astimezone(LOCAL_TZ).date()
+
+
+def growth_from_legacy_score(score: int | None) -> int:
+    """旧 0-100 积分 -> 新成长值 0-90，保留旧等级边界（20/40/60/80）。
+
+    旧 L5（>=80）映射到成长 90，保证已达标毕业换宠的学生仍可换宠。
+    """
+    value = max(0, min(100, int(score or 0)))
+    if value >= 80:
+        return 90
+    if value >= 60:
+        return 60 + round((value - 60) * 29 / 19)
+    if value >= 40:
+        return 35 + round((value - 40) * 24 / 19)
+    if value >= 20:
+        return 15 + (value - 20)
+    return round(value * 14 / 19)

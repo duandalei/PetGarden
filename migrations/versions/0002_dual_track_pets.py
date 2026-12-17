@@ -70,13 +70,29 @@ def upgrade() -> None:
                 level = idx
         return level
 
+    def growth_of_legacy(score: int) -> int:
+        """旧 0-100 积分 -> 新成长值，保留旧等级边界（20/40/60/80）。
+
+        旧 L5（>=80）映射到 90，保持毕业换宠资格不变。
+        """
+        value = max(0, min(100, int(score or 0)))
+        if value >= 80:
+            return 90
+        if value >= 60:
+            return 60 + round((value - 60) * 29 / 19)
+        if value >= 40:
+            return 35 + round((value - 40) * 24 / 19)
+        if value >= 20:
+            return 15 + (value - 20)
+        return round(value * 14 / 19)
+
     insert = sa.text(
         "INSERT INTO pet_instances "
         "(student_id, species, name, status, growth, best_level, created_at, graduated_at) "
         "VALUES (:sid, :species, '', :status, :growth, :best, :created, :graduated)"
     )
     for sid, species, score, created_at in students:
-        growth = max(0, min(90, round((score or 0) * 90 / 100)))
+        growth = growth_of_legacy(score)
         best, _ = best_map.get((sid, species), (level_of(growth), None))
         conn.execute(
             insert,

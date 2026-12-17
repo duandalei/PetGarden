@@ -118,6 +118,9 @@ def undo_event(db: Session, event_id: int) -> dict:
     student = db.get(Student, event.student_id)
     if student is None:
         raise AppError(404, "STUDENT_NOT_FOUND", "学生不存在。")
+    cls = db.get(Class, student.class_id)
+    if cls is not None and cls.archived_at:
+        raise AppError(409, "CLASS_ARCHIVED", "这个班级已学期归档，只读可查，不能再撤销记录。")
     latest = latest_event_for_student(db, student.id)
     if latest is None or latest.id != event.id:
         raise AppError(409, "EVENT_NOT_LATEST", "只能撤销该学生最新的一次记录。")
@@ -127,6 +130,10 @@ def undo_event(db: Session, event_id: int) -> dict:
     event.undone_at = utcnow()
     student.updated_at = utcnow()
     db.flush()
+    if event.delta > 0:
+        from petgarden.services.ecology import reconcile_weekly_completion
+
+        reconcile_weekly_completion(db, student.class_id)
     return {"student": student_to_dict(db, student), "event": event_to_dict(event)}
 
 
@@ -168,8 +175,8 @@ def apply_batch_score(
 
 def undo_batch(db: Session, event_ids: list[int]) -> dict:
     """整批撤销：逐条回滚成长与本周表现（不要求是每生最新一条）。"""
-    undone = 0
-    students: dict[int, dict] = {}
+    targets: list[tuple[ScoreEvent, Student]] = []
+    affected_classes: set[int] = set()
     for event_id in event_ids:
         event = db.get(ScoreEvent, event_id)
         if event is None or event.undone_at is not None:
@@ -177,14 +184,29 @@ def undo_batch(db: Session, event_ids: list[int]) -> dict:
         student = db.get(Student, event.student_id)
         if student is None:
             continue
+        cls = db.get(Class, student.class_id)
+        if cls is not None and cls.archived_at:
+            raise AppError(409, "CLASS_ARCHIVED", "这个班级已学期归档，只读可查，不能再撤销记录。")
+        targets.append((event, student))
+        affected_classes.add(student.class_id)
+    undone = 0
+    students: dict[int, dict] = {}
+    touched_positive = False
+    for event, student in targets:
         pet = ensure_active_pet(db, student)
         if event.growth_gain and event.pet_instance_id == pet.id:
             pet.growth = max(0, pet.growth - event.growth_gain)
         event.undone_at = utcnow()
         student.updated_at = utcnow()
         undone += 1
+        touched_positive = touched_positive or event.delta > 0
         students[student.id] = student
     db.flush()
+    if touched_positive:
+        from petgarden.services.ecology import reconcile_weekly_completion
+
+        for class_id in affected_classes:
+            reconcile_weekly_completion(db, class_id)
     return {
         "undone": undone,
         "students": [student_to_dict(db, s) for s in students.values()],

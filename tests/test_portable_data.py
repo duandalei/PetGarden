@@ -254,8 +254,9 @@ def test_p1_migration_from_p0_schema_zero_loss(tmp_path: Path) -> None:
     ).fetchall()
     assert len(pets) == 5
     assert all(p[1] == "cat" and p[2] == "active" for p in pets)
-    # 旧 score 41..45 -> growth round(score*90/100) = 37..40（41*0.9=36.9->37）
-    assert [p[3] for p in pets] == [37, 38, 39, 40, 40]
+    # 旧 score 41..45（旧 L3）按等级边界分段换算到新成长值 35..59 区间
+    assert [p[3] for p in pets] == [36, 38, 39, 40, 41]
+    assert all(35 <= p[3] <= 59 for p in pets)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(score_events)")}
     assert {"growth_gain", "pet_instance_id"} <= cols
     conn.close()

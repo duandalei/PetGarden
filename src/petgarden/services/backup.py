@@ -7,6 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from petgarden.db import get_setting, set_setting, utcnow
+from petgarden.domain.ecology import TEMPLATES_BY_ID
 from petgarden.errors import AppError
 from petgarden.models import (
     Class,
@@ -231,6 +232,11 @@ def validate_backup(payload: object) -> dict:
             raise invalid("学生宠物种类不合法。")
         if s.get("is_present", 1) not in (0, 1, True, False):
             raise invalid("学生出勤状态不合法。")
+        if s.get("group_id") is not None and not _is_int(s.get("group_id")):
+            raise invalid("学生小组编号不合法。")
+        for field in ("seat_no", "seat_row", "seat_col"):
+            if s.get(field) is not None and not _is_int(s.get(field)):
+                raise invalid("学生座位数据不合法。")
         student_no = s.get("student_no")
         if student_no:
             key = (s["class_id"], str(student_no))
@@ -265,8 +271,10 @@ def validate_backup(payload: object) -> dict:
         if not _is_int(delta) or delta == 0 or not -5 <= delta <= 5:
             raise invalid("积分事件分值超出范围。")
         for field in ("score_before", "score_after"):
-            if not _is_int(e.get(field)) or not -100 <= e[field] <= 200:
+            if not _is_int(e.get(field)) or not -1_000_000 <= e[field] <= 1_000_000:
                 raise invalid("积分事件分数超出范围。")
+        if e.get("pet_instance_id") is not None and not _is_int(e.get("pet_instance_id")):
+            raise invalid("积分事件宠物实例不合法。")
     instance_ids: set[int] = set()
     for i in payload.get("pet_instances") or []:
         if (
@@ -282,6 +290,10 @@ def validate_backup(payload: object) -> dict:
         if i["id"] in instance_ids:
             raise invalid("宠物实例编号重复。")
         instance_ids.add(i["id"])
+    for e in payload["score_events"]:
+        pid = e.get("pet_instance_id")
+        if pid is not None and pid not in instance_ids:
+            raise invalid("积分事件引用了不存在的宠物实例。")
     group_ids: set[int] = set()
     for g in payload.get("groups") or []:
         if (
@@ -295,22 +307,33 @@ def validate_backup(payload: object) -> dict:
         if g["id"] in group_ids:
             raise invalid("小组编号重复。")
         group_ids.add(g["id"])
+    seen_weeks: set[tuple[int, str]] = set()
     for w in payload.get("weekly_events") or []:
         if (
             not isinstance(w, dict)
             or w.get("class_id") not in class_ids
             or not isinstance(w.get("week_start"), str)
-            or not isinstance(w.get("template_id"), str)
+            or w.get("template_id") not in TEMPLATES_BY_ID
         ):
             raise invalid("周事件数据不合法。")
+        key = (w["class_id"], w["week_start"])
+        if key in seen_weeks:
+            raise invalid("周事件数据重复。")
+        seen_weeks.add(key)
+    seen_elements: set[tuple[int, str]] = set()
     for g in payload.get("garden_elements") or []:
         if (
             not isinstance(g, dict)
             or g.get("class_id") not in class_ids
             or not isinstance(g.get("element_key"), str)
             or not _is_int(g.get("level"))
+            or g["level"] < 1
         ):
             raise invalid("花园元素数据不合法。")
+        key = (g["class_id"], g["element_key"])
+        if key in seen_elements:
+            raise invalid("花园元素数据重复。")
+        seen_elements.add(key)
     for h in payload.get("honors") or []:
         if (
             not isinstance(h, dict)
@@ -374,6 +397,8 @@ def import_backup(db: Session, payload: dict) -> dict:
     db.flush()
     valid_group_ids = {g["id"] for g in payload.get("groups") or []}
     for s in payload["students"]:
+        gid = s.get("group_id")
+        safe_group_id = gid if _is_int(gid) and gid in valid_group_ids else None
         db.add(
             Student(
                 id=s["id"],
@@ -385,7 +410,7 @@ def import_backup(db: Session, payload: dict) -> dict:
                 species=s["species"],
                 is_present=1 if s.get("is_present", 1) else 0,
                 last_picked_at=s.get("last_picked_at"),
-                group_id=s.get("group_id") if s.get("group_id") in valid_group_ids else None,
+                group_id=safe_group_id,
                 seat_row=s.get("seat_row"),
                 seat_col=s.get("seat_col"),
                 created_at=s.get("created_at") or now,
@@ -405,6 +430,7 @@ def import_backup(db: Session, payload: dict) -> dict:
         )
     db.flush()
     instances = payload.get("pet_instances")
+    instance_ids = {i["id"] for i in instances} if instances else set()
     if instances:
         for i in instances:
             db.add(
@@ -421,16 +447,19 @@ def import_backup(db: Session, payload: dict) -> dict:
                 )
             )
     else:
-        # v1 旧备份：按学生当前物种合成 active 实例，成长由旧分换算
+        # v1 旧备份：按学生当前物种合成 active 实例，成长由旧分换算（保留旧等级边界）
+        from petgarden.domain.dual_track import growth_from_legacy_score, level_from_growth
+
         for s in payload["students"]:
+            growth = growth_from_legacy_score(s["score"])
             db.add(
                 PetInstance(
                     student_id=s["id"],
                     species=s["species"],
                     name="",
                     status="active",
-                    growth=max(0, min(90, round(s["score"] * 90 / 100))),
-                    best_level=1,
+                    growth=growth,
+                    best_level=level_from_growth(growth),
                     created_at=s.get("created_at") or now,
                 )
             )
@@ -448,7 +477,11 @@ def import_backup(db: Session, payload: dict) -> dict:
                 created_at=e.get("created_at") or now,
                 undone_at=e.get("undone_at"),
                 growth_gain=e.get("growth_gain") or 0,
-                pet_instance_id=e.get("pet_instance_id") if instances else None,
+                pet_instance_id=(
+                    e.get("pet_instance_id")
+                    if instances and e.get("pet_instance_id") in instance_ids
+                    else None
+                ),
             )
         )
     for w in payload.get("weekly_events") or []:

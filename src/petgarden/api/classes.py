@@ -68,6 +68,8 @@ def delete_class(
     class_id: int, body: ClassDeleteIn, db: Session = Depends(get_db)
 ) -> Response:
     cls = get_class_or_404(db, class_id)
+    if cls.archived_at:
+        raise AppError(409, "CLASS_ARCHIVED", "已归档的班级只读保留，请先取消归档再删除。")
     if body.confirm_name != cls.name:
         raise AppError(409, "NAME_MISMATCH", "输入的班级名不匹配，未删除。")
     db.delete(cls)

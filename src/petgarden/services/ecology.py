@@ -236,6 +236,10 @@ def ensure_weekly_event(db: Session, class_id: int, monday=None) -> WeeklyEvent:
             created_at=now,
             updated_at=now,
         )
+        cls = db.get(Class, class_id)
+        if cls is not None and cls.archived_at:
+            # 归档班只读：GET 不能写库，用内存行呈现默认事件
+            return row
         db.add(row)
         db.flush()
     return row
@@ -274,7 +278,13 @@ def weekly_event_progress(db: Session, class_id: int, monday=None) -> dict:
 
     def groups_with(category: str, need: int) -> int:
         _, who = distinct(category)
-        return sum(1 for members in group_members.values() if len(members & who) >= need)
+        return sum(
+            1
+            for members in group_members.values()
+            if members and len(members & who) >= min(need, len(members))
+        )
+
+    active_groups = [members for members in group_members.values() if members]
 
     tid = row.template_id
     if tid == "reading_flowers":
@@ -287,8 +297,8 @@ def weekly_event_progress(db: Session, class_id: int, monday=None) -> dict:
         _, who = distinct("help")
         parts = [
             (len(who), math.ceil(0.5 * n), "帮助过同学的人"),
-            (groups_with("help", 2), max(1, len(groups)), "每组至少2人互助的小组"),
-        ] if groups else [(len(who), math.ceil(0.5 * n), "帮助过同学的人")]
+            (groups_with("help", 2), max(1, len(active_groups)), "每组都有同学互助的小组"),
+        ] if active_groups else [(len(who), math.ceil(0.5 * n), "帮助过同学的人")]
     elif tid == "progress_stars":
         _, who = distinct("progress")
         parts = [(len(who), math.ceil(0.35 * n), "进步被看见的同学")]
@@ -296,8 +306,12 @@ def weekly_event_progress(db: Session, class_id: int, monday=None) -> dict:
         _, who = distinct(None)
         parts = [(len(who), math.ceil(0.85 * n), "被表扬过的同学")]
     elif tid == "habitat_houses":
-        reached = sum(1 for g in groups if g["reached"])
-        parts = [(reached, max(1, len(groups)), "栖息地到小屋的小组")] if groups else [(0, 1, "先给班级分组")]
+        reached = sum(1 for g in groups if g["reached"] and g["member_ids"])
+        parts = (
+            [(reached, max(1, len(active_groups)), "栖息地到小屋的小组")]
+            if active_groups
+            else [(0, 1, "先给班级分组")]
+        )
     elif tid == "homework_path":
         _, who = distinct("homework")
         parts = [(len(who), math.ceil(0.6 * n), "作业优秀的同学")]
@@ -312,13 +326,18 @@ def weekly_event_progress(db: Session, class_id: int, monday=None) -> dict:
         _, who = distinct("teamwork")
         parts = [
             (len(who), math.ceil(0.5 * n), "合作过的同学"),
-            (groups_with("teamwork", 3), max(1, len(groups)), "每组至少3人合作的小组"),
-        ] if groups else [(len(who), math.ceil(0.5 * n), "合作过的同学")]
+            (
+                groups_with("teamwork", 3),
+                max(1, len(active_groups)),
+                "每组都有同学合作的小组",
+            ),
+        ] if active_groups else [(len(who), math.ceil(0.5 * n), "合作过的同学")]
 
     ratios = [min(1.0, cur / target) if target else 1.0 for cur, target, _ in parts]
     ratio = min(ratios) if ratios else 0.0
     completed = bool(students) and ratio >= 1.0
-    main_cur, main_target, main_label = parts[0]
+    limiting = ratios.index(ratio) if ratios else 0
+    main_cur, main_target, main_label = parts[limiting]
     return {
         "id": row.id,
         "week_start": row.week_start,
@@ -339,7 +358,8 @@ def weekly_event_progress(db: Session, class_id: int, monday=None) -> dict:
         "current_label": main_label,
         "remaining": max(0, main_target - main_cur),
         "parts": [
-            {"current": c, "target": t, "label": label} for c, t, label in parts
+            {"current": c, "target": t, "label": label, "done": c >= t}
+            for c, t, label in parts
         ],
         "student_count": len(students),
     }
@@ -347,8 +367,11 @@ def weekly_event_progress(db: Session, class_id: int, monday=None) -> dict:
 
 def check_weekly_completion(db: Session, class_id: int) -> bool:
     """达成瞬间落完成记录并累积花园元素；返回是否刚刚完成（触发庆祝）。"""
+    cls = db.get(Class, class_id)
+    if cls is not None and cls.archived_at:
+        return False
     row = ensure_weekly_event(db, class_id)
-    if row.disabled or row.completed_at:
+    if row.id is None or row.disabled or row.completed_at:
         return False
     progress = weekly_event_progress(db, class_id)
     if not progress["completed"]:
@@ -373,6 +396,41 @@ def check_weekly_completion(db: Session, class_id: int) -> bool:
         element.updated_at = utcnow()
     db.flush()
     return True
+
+
+def reconcile_weekly_completion(db: Session, class_id: int) -> None:
+    """撤销后重算本周事件：若不再达标，撤回完成记录与对应花园元素。"""
+    cls = db.get(Class, class_id)
+    if cls is not None and cls.archived_at:
+        return
+    monday = week_monday()
+    row = db.scalar(
+        select(WeeklyEvent).where(
+            WeeklyEvent.class_id == class_id,
+            WeeklyEvent.week_start == monday.isoformat(),
+        )
+    )
+    if row is None or row.completed_at is None:
+        return
+    progress = weekly_event_progress(db, class_id)
+    if progress["completed"] and progress["progress_ratio"] >= 1.0:
+        return
+    row.completed_at = None
+    row.updated_at = utcnow()
+    element_key = TEMPLATES_BY_ID[row.template_id]["element"]
+    element = db.scalar(
+        select(GardenElement).where(
+            GardenElement.class_id == class_id,
+            GardenElement.element_key == element_key,
+        )
+    )
+    if element is not None:
+        if element.level <= 1:
+            db.delete(element)
+        else:
+            element.level -= 1
+            element.updated_at = utcnow()
+    db.flush()
 
 
 def garden_elements(db: Session, class_id: int) -> list[dict]:
@@ -501,6 +559,8 @@ def fairness_reminders(db: Session, class_id: int) -> dict:
 
 
 def dismiss_fairness(db: Session, class_id: int, key: str) -> dict:
+    cls = get_class_or_404(db, class_id)
+    ensure_class_writable(cls)
     monday = week_monday()
     setting_key = f"fairness_dismissed_{class_id}_{monday.isoformat()}"
     current = get_setting(db, setting_key, "") or ""
@@ -573,35 +633,57 @@ def ritual_payload(db: Session, class_id: int) -> dict:
         if h.week_start >= (monday - timedelta(days=21)).isoformat() and h.week_start < monday.isoformat():
             recent_same[h.category].add(h.student_id)
     already_this_week = [h for h in honors_history if h.week_start == monday.isoformat()]
+    honored_before_week = {
+        h.student_id for h in honors_history if h.week_start < monday.isoformat()
+    }
 
-    candidates = _honor_candidates(db, class_id, monday)
-    chosen: set[int] = set()
     honors: list[dict] = []
-    for category, title in HONOR_CATEGORIES:
-        ranked = []
-        for sid, score in candidates.get(category, []):
-            if sid not in students:
+    if already_this_week:
+        # 本周已记录：以落库名单为准，保证仪式回放与档案一致
+        order = {category: idx for idx, (category, _title) in enumerate(HONOR_CATEGORIES)}
+        for h in sorted(already_this_week, key=lambda row: (order.get(row.category, 99), row.id)):
+            student = students.get(h.student_id)
+            if student is None:
                 continue
-            weight = score
-            if sid not in honored_ever:
-                weight += 100  # 从未上台者优先，保证学期覆盖
-            if sid in recent_same.get(category, set()):
-                weight -= 50  # 近 3 周获过同类荣誉降权防垄断
-            ranked.append((sid, weight))
-        ranked.sort(key=lambda x: (-x[1], x[0]))
-        pick = next((sid for sid, _ in ranked if sid not in chosen), None)
-        if pick is None:
-            continue
-        chosen.add(pick)
-        s = students[pick]
-        honors.append(
-            {
-                "category": category,
-                "title": title,
-                "student": student_to_dict(db, s),
-                "first_time": pick not in honored_ever,
-            }
-        )
+            honors.append(
+                {
+                    "category": h.category,
+                    "title": h.title,
+                    "student": student_to_dict(db, student),
+                    "first_time": h.student_id not in honored_before_week,
+                    "count": 0,
+                }
+            )
+    else:
+        candidates = _honor_candidates(db, class_id, monday)
+        chosen: set[int] = set()
+        for category, title in HONOR_CATEGORIES:
+            ranked = []
+            for sid, score in candidates.get(category, []):
+                if sid not in students:
+                    continue
+                weight = score
+                if sid not in honored_ever:
+                    weight += 100  # 从未上台者优先，保证学期覆盖
+                if sid in recent_same.get(category, set()):
+                    weight -= 50  # 近 3 周获过同类荣誉降权防垄断
+                ranked.append((sid, weight, score))
+            ranked.sort(key=lambda x: (-x[1], x[0]))
+            pick = next(((sid, score) for sid, _w, score in ranked if sid not in chosen), None)
+            if pick is None:
+                continue
+            sid, score = pick
+            chosen.add(sid)
+            s = students[sid]
+            honors.append(
+                {
+                    "category": category,
+                    "title": title,
+                    "student": student_to_dict(db, s),
+                    "first_time": sid not in honored_ever,
+                    "count": int(score),
+                }
+            )
 
     groups = groups_payload(db, class_id, monday, teacher=True)
     graduations = []
@@ -613,25 +695,32 @@ def ritual_payload(db: Session, class_id: int) -> dict:
             .limit(1)
         )
         if pet is not None and pet.growth >= 90:
-            graduations.append(
-                {"student": student_to_dict(db, s), "pet_name": pet.name, "species": pet.species}
-            )
+            item = student_to_dict(db, s)
+            if pet.name:
+                item["pet_name"] = pet.name
+            if pet.species:
+                item["species"] = pet.species
+            graduations.append(item)
     next_monday = monday + timedelta(days=7)
+    next_event = template_for_week(next_monday)
     coverage_total = len(students)
     coverage_done = len(honored_ever & set(students))
+    reached_groups = [g for g in groups if g["reached"]]
     return {
         "class": {"id": cls.id, "name": cls.name},
         "week_start": monday.isoformat(),
         "weekly_event": weekly_event_progress(db, class_id, monday),
         "garden_elements": garden_elements(db, class_id),
-        "groups_reached": [g for g in groups if g["reached"]],
+        "groups_reached": reached_groups,
+        "reached_groups": reached_groups,
         "groups": groups,
         "honors": honors,
         "graduations": graduations,
         "next_event": {
-            "name": template_for_week(next_monday)["name"],
-            "icon": template_for_week(next_monday)["icon"],
-            "goal_text": template_for_week(next_monday)["goal_text"],
+            "template_id": next_event["id"],
+            "name": next_event["name"],
+            "icon": next_event["icon"],
+            "goal_text": next_event["goal_text"],
         },
         "coverage": {
             "honored": coverage_done,

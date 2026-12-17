@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import csv
 import io
-from collections import Counter, defaultdict
-from datetime import timedelta
+from collections import Counter
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
@@ -18,10 +18,9 @@ from petgarden.db import utcnow
 from petgarden.domain.dual_track import local_date_of, week_bounds_utc, week_monday
 from petgarden.domain.ecology import CATEGORY_NAMES, reason_category
 from petgarden.errors import AppError
-from petgarden.models import Class, Group, Honor, PetInstance, ScoreEvent, Student
+from petgarden.models import Class, Group, Honor, PetInstance, ScoreEvent
 from petgarden.services.ecology import (
     class_students,
-    ensure_class_writable,
     garden_elements,
     groups_payload,
     week_events,
@@ -34,6 +33,31 @@ from petgarden.services.roster import (
     get_student_or_404,
     student_to_dict,
 )
+
+
+def _normalize_ts(value: str) -> str:
+    """把历史时间戳统一成 UTC ISO Z 串，供字符串区间比较。"""
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
+            try:
+                dt = datetime.strptime(value.strip(), fmt)
+                break
+            except ValueError:
+                continue
+        else:
+            return value
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _local_date_str(value: str) -> str:
+    return local_date_of(value).isoformat()
 
 
 def weekly_report(db: Session, class_id: int) -> dict:
@@ -59,6 +83,9 @@ def weekly_report(db: Session, class_id: int) -> dict:
         for s in students
         if s.is_present and s.id not in praised_ids
     ]
+    concentration_note = (
+        "表扬比较集中，可以多留意安静的孩子。" if top_share > 0.6 and total_positive >= 10 else ""
+    )
     return {
         "class": class_to_summary(db, cls),
         "week_start": monday.isoformat(),
@@ -73,10 +100,10 @@ def weekly_report(db: Session, class_id: int) -> dict:
         "top_reasons": [
             {"reason": r, "count": c} for r, c in reasons.most_common(5)
         ],
+        "concentration": {"top_share": round(top_share, 3), "note": concentration_note or None},
         "concentration_top20_share": round(top_share, 3),
-        "concentration_note": (
-            "表扬比较集中，可以多留意安静的孩子。" if top_share > 0.6 and total_positive >= 10 else ""
-        ),
+        "concentration_note": concentration_note,
+        "unseen": unseen,
         "unseen_students": unseen,
         "weekly_event": weekly_event_progress(db, class_id, monday),
         "groups": groups_payload(db, class_id, monday, teacher=True),
@@ -108,8 +135,10 @@ def parent_sheet(db: Session, student_id: int) -> dict:
     for offset in range(7, -1, -1):
         week = monday - timedelta(days=7 * offset)
         start, end = week_bounds_utc(week)
-        count = sum(1 for e in events if start <= e.created_at < end)
-        curve.append({"week_start": week.isoformat(), "positive_count": count})
+        count = sum(
+            1 for e in events if start <= _normalize_ts(e.created_at) < end
+        )
+        curve.append({"week_start": week.isoformat(), "count": count, "positive_count": count})
     pets = db.scalars(
         select(PetInstance)
         .where(PetInstance.student_id == student_id)
@@ -120,6 +149,33 @@ def parent_sheet(db: Session, student_id: int) -> dict:
         .where(Honor.student_id == student_id)
         .order_by(Honor.week_start.desc())
     ).all()
+    from petgarden.domain.dual_track import level_from_growth
+    from petgarden.domain.pets import SPECIES_NAMES
+
+    companions = [
+        {
+            "id": p.id,
+            "species": p.species,
+            "species_name": SPECIES_NAMES.get(p.species, p.species),
+            "name": p.name,
+            "status": p.status,
+            "growth": p.growth,
+            "level": level_from_growth(p.growth),
+            "best_level": p.best_level,
+            "created_at": p.created_at,
+            "graduated_at": p.graduated_at,
+        }
+        for p in pets
+        if p.status == "graduated"
+    ]
+    highlights = [
+        {
+            "reason": e.reason or "被表扬",
+            "created_at": e.created_at,
+            "date": _local_date_str(e.created_at),
+        }
+        for e in events[:5]
+    ]
     return {
         "student": {
             "id": student.id,
@@ -127,7 +183,9 @@ def parent_sheet(db: Session, student_id: int) -> dict:
             "class_name": cls.name,
             "grade": cls.grade,
         },
+        "class_name": cls.name,
         "pet": {
+            "species": info["species"],
             "name": info["pet_name"],
             "species_name": info["species_name"],
             "level": info["level"],
@@ -144,21 +202,9 @@ def parent_sheet(db: Session, student_id: int) -> dict:
             for k, v in categories.most_common()
         ],
         "weekly_curve": curve,
-        "recent_highlights": [
-            {"reason": e.reason or "被表扬", "date": local_date_of(e.created_at).isoformat()}
-            for e in events[:5]
-        ],
-        "companions": [
-            {
-                "name": p.name,
-                "species": p.species,
-                "status": p.status,
-                "growth": p.growth,
-                "created_at": p.created_at,
-                "graduated_at": p.graduated_at,
-            }
-            for p in pets
-        ],
+        "highlights": highlights,
+        "recent_highlights": highlights,
+        "companions": companions,
         "honors": [
             {"title": h.title, "week_start": h.week_start} for h in honors
         ],
