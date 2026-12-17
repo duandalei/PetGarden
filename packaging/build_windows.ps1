@@ -46,19 +46,28 @@ Write-Host "== 5/5 Zip and checksum =="
 $Zip = Join-Path $Root "dist-release\PetGarden-portable.zip"
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
 # Compress-Archive silently skips hidden items, which would drop _internal
-# from the zip; use tar (bundled with Windows 10+) so hidden files are kept.
-Push-Location (Join-Path $Root "dist-release")
-tar -a -c -f "PetGarden-portable.zip" "PetGarden"
-Pop-Location
-if (-not (Test-Path $Zip)) { throw "Zip creation failed" }
+# from the zip; .NET ZipFile includes hidden files. (tar-created zips also
+# proved unreadable by .NET here, so create and verify with the same API.)
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+$Staging = Join-Path $Root "dist-release-staging"
+if (Test-Path $Staging) { Remove-Item $Staging -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $Staging | Out-Null
+# -Force so the hidden _internal folder is copied too
+Copy-Item $Release (Join-Path $Staging "PetGarden") -Recurse -Force
+[System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $Staging,
+    $Zip,
+    [System.IO.Compression.CompressionLevel]::Optimal,
+    $false)
+Remove-Item $Staging -Recurse -Force
+if (-not (Test-Path $Zip)) { throw "Zip creation failed" }
 $ZipArchive = [System.IO.Compression.ZipFile]::OpenRead($Zip)
 try {
     $EntryNames = $ZipArchive.Entries | ForEach-Object { $_.FullName }
 } finally {
     $ZipArchive.Dispose()
 }
-if (-not ($EntryNames -match "_internal/python3.*\.dll")) { throw "Zip is missing _internal runtime files" }
+if (-not ($EntryNames -match "_internal[\\/]python3.*\.dll")) { throw "Zip is missing _internal runtime files" }
 $Hash = (Get-FileHash $Zip -Algorithm SHA256).Hash
 "$Hash  PetGarden-portable.zip" | Out-File (Join-Path $Root "dist-release\SHA256SUMS.txt") -Encoding ascii
 
