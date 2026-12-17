@@ -79,5 +79,12 @@ def setup_logging(logs_dir: Path) -> logging.Logger:
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
     logger.propagate = False
+    # uvicorn 的 logger 不挂在 petgarden 下；windowed exe 里 sys.stderr 为
+    # None，默认 lastResort 写标准流会出问题，统一接管到同一个文件 handler。
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        uv_logger = logging.getLogger(name)
+        uv_logger.handlers = [handler]
+        uv_logger.setLevel(logging.WARNING)
+        uv_logger.propagate = False
     _CONFIGURED.add(key)
     return logger

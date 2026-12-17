@@ -255,7 +255,18 @@ class PortableRuntime:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(("127.0.0.1", 0))
         self.port = sock.getsockname()[1]
-        config = uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning")
+        # log_config=None：不用 uvicorn 默认 dictConfig。windowed exe 里
+        # sys.stdout/stderr 为 None，其 DefaultFormatter 会访问
+        # sys.stderr.isatty() 直接崩溃；日志由 setup_logging 的文件
+        # handler 接管（uvicorn logger 已在那里挂好）。
+        config = uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=self.port,
+            log_level="warning",
+            log_config=None,
+            access_log=False,
+        )
         self.server = uvicorn.Server(config)
         self.server_thread = threading.Thread(
             target=self.server.run, kwargs={"sockets": [sock]}, daemon=True, name="petgarden-server"
@@ -394,7 +405,20 @@ def _check_platform() -> None:
         raise PortableError("UNSUPPORTED", teacher_message("UNSUPPORTED"))
 
 
+def ensure_std_streams() -> None:
+    """windowed exe（console=False）里 sys.stdout/stderr 为 None。
+
+    任何第三方库 print 或访问 .isatty() 都会崩；启动最开头重绑到
+    devnull 兜底（isatty() 返回 False）。真实日志走 data/logs 文件。
+    """
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 进程级兜底流
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 进程级兜底流
+
+
 def main() -> int:
+    ensure_std_streams()
     anchor = paths.app_anchor_dir()
     settings = Settings()
     splash = Splash()

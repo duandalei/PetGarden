@@ -114,3 +114,26 @@ def test_cli_rejects_lan_host(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.argv", ["petgarden", "serve", "--host", "0.0.0.0"])
     with pytest.raises(SystemExit):
         main()
+
+
+def test_windowed_std_streams_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """windowed exe 里 sys.stdout/stderr 为 None，启动器须兜底重绑，
+    且 uvicorn 以 log_config=None 构造时不碰标准流（实机崩溃回归）。"""
+    import sys
+
+    import uvicorn
+    from fastapi import FastAPI
+
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    launcher.ensure_std_streams()
+    assert sys.stdout is not None and sys.stdout.isatty() is False
+    assert sys.stderr is not None and sys.stderr.isatty() is False
+
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    config = uvicorn.Config(
+        FastAPI(), host="127.0.0.1", port=0, log_level="warning",
+        log_config=None, access_log=False,
+    )
+    assert config.log_config is None
