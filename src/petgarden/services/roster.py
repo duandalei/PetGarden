@@ -153,6 +153,9 @@ def student_to_dict(db: Session, student: Student) -> dict:
         "can_switch_pet": growth >= 90,
         "divine_unlocked": unlocked,
         "is_present": bool(student.is_present),
+        "group_id": student.group_id,
+        "seat_row": student.seat_row,
+        "seat_col": student.seat_col,
         "last_picked_at": student.last_picked_at,
         "updated_at": student.updated_at,
     }
@@ -198,6 +201,20 @@ def class_to_summary(db: Session, cls: Class) -> dict:
         students, key=lambda s: (s.seat_no is None, s.seat_no or 0, s.id)
     )
     preview = list(dict.fromkeys(s.species for s in ordered))[:3]
+    # 本周覆盖率（选班首页卡片用）：本周被表扬过的学生占比
+    from petgarden.domain.dual_track import week_start_utc as _week_start
+
+    praised = {
+        sid
+        for sid in db.scalars(
+            select(ScoreEvent.student_id).where(
+                ScoreEvent.class_id == cls.id,
+                ScoreEvent.delta > 0,
+                ScoreEvent.undone_at.is_(None),
+                ScoreEvent.created_at >= _week_start(),
+            )
+        ).all()
+    }
     return {
         "id": cls.id,
         "name": cls.name,
@@ -207,6 +224,9 @@ def class_to_summary(db: Session, cls: Class) -> dict:
         "student_count": count,
         "average_score": avg,
         "preview_species": preview,
+        "archived": cls.archived_at is not None,
+        "archived_at": cls.archived_at,
+        "weekly_coverage": round(len(praised) / count, 3) if count else 0,
         "created_at": cls.created_at,
         "updated_at": cls.updated_at,
     }

@@ -3,7 +3,8 @@ import type { PetAction, PetReactionType, PetState } from './types'
 /**
  * 宠物动画状态机（纯 TS，无 Vue 依赖）：
  * - 基础状态（PetState）持续表现，动作层（PetAction）一次性播放、播完回最新基础状态；
- * - 优先级 evolve > levelup > jump > wake > interact > comfort；
+ * - 优先级 evolve > levelup > jump > wake > walk > interact > comfort
+ *   （walk 是环境步态：低于 jump/wake 等事件动作，高于 interact 互动）；
  * - 高优先级动作立即打断低优先级（被打断的动作丢弃，不续播）；
  * - 低优先级不打断高优先级，排队至多 1 个（排队槽只保留优先级最高者，同级先到先得）；
  * - 同动作 300ms 内重触发合并（不重启、不排队）；超过窗口且仍在播则重启该动作。
@@ -15,6 +16,7 @@ export const ACTION_PRIORITY: Record<PetAction, number> = {
   levelup: 50,
   jump: 40,
   wake: 30,
+  walk: 25,
   interact: 20,
   comfort: 10,
 }
@@ -27,6 +29,7 @@ export const ACTION_DURATIONS: Record<PetAction, number> = {
   evolve: 1800,
   wake: 800,
   comfort: 900,
+  walk: 1600,
 }
 
 /** 同动作合并重触发的时间窗口（ms）。 */

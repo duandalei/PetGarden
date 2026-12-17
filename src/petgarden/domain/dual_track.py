@@ -74,3 +74,30 @@ STATE_WORDS = {
     "sleepy": "休息中",
     "sad": "有点累",
 }
+
+
+def local_today(now_utc: datetime | None = None):
+    """本地（Asia/Shanghai）今天的 date。"""
+    return _local_now(now_utc).date()
+
+
+def week_monday(now_utc: datetime | None = None):
+    """本周一的本地 date。"""
+    today = local_today(now_utc)
+    return today - timedelta(days=today.weekday())
+
+
+def week_bounds_utc(monday) -> tuple[str, str]:
+    """给定周一 date，返回该周 [周一00:00, 下周一00:00) 的 UTC ISO 串。"""
+    from datetime import datetime as _dt
+
+    start = _dt(monday.year, monday.month, monday.day, tzinfo=LOCAL_TZ)
+    end = start + timedelta(days=7)
+    fmt = "%Y-%m-%dT%H:%M:%SZ"
+    return start.astimezone(UTC).strftime(fmt), end.astimezone(UTC).strftime(fmt)
+
+
+def local_date_of(created_at_utc: str):
+    """UTC ISO 串 -> 本地 date（事件按本地日封顶/分布统计用）。"""
+    dt = datetime.strptime(created_at_utc, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    return dt.astimezone(LOCAL_TZ).date()

@@ -6,8 +6,10 @@ from sqlalchemy.orm import Session
 
 from petgarden.db import utcnow
 from petgarden.deps import get_db
-from petgarden.models import ScoreEvent, Student
+from petgarden.errors import AppError
+from petgarden.models import Group, ScoreEvent, Student
 from petgarden.schemas import BulkIn, StudentIn, StudentPatch
+from petgarden.services.ecology import ensure_class_writable
 from petgarden.services.roster import (
     bulk_create_students,
     check_duplicate_no,
@@ -50,6 +52,7 @@ def list_students(
 def add_student(
     class_id: int, body: StudentIn, db: Session = Depends(get_db)
 ) -> dict:
+    ensure_class_writable(get_class_or_404(db, class_id))
     student = create_student(
         db,
         class_id,
@@ -67,7 +70,7 @@ def add_student(
 def bulk_students(
     class_id: int, body: BulkIn, db: Session = Depends(get_db)
 ) -> dict:
-    get_class_or_404(db, class_id)
+    ensure_class_writable(get_class_or_404(db, class_id))
     if body.preview:
         from sqlalchemy import func, select as sa_select
 
@@ -99,6 +102,7 @@ def patch_student(
     student_id: int, body: StudentPatch, db: Session = Depends(get_db)
 ) -> dict:
     student = get_student_or_404(db, student_id)
+    ensure_class_writable(get_class_or_404(db, student.class_id))
     if body.name is not None:
         student.name = body.name.strip()
     if body.student_no is not None:
@@ -109,6 +113,18 @@ def patch_student(
         student.seat_no = body.seat_no
     if body.is_present is not None:
         student.is_present = 1 if body.is_present else 0
+    if body.group_id is not None:
+        if body.group_id == 0:
+            student.group_id = None
+        else:
+            group = db.get(Group, body.group_id)
+            if group is None or group.class_id != student.class_id:
+                raise AppError(404, "GROUP_NOT_FOUND", "小组不存在。")
+            student.group_id = body.group_id
+    if body.seat_row is not None:
+        student.seat_row = body.seat_row or None
+    if body.seat_col is not None:
+        student.seat_col = body.seat_col or None
     student.updated_at = utcnow()
     db.flush()
     return {"student": student_to_dict(db, student)}
@@ -117,6 +133,7 @@ def patch_student(
 @router.delete("/api/students/{student_id}", status_code=204)
 def delete_student(student_id: int, db: Session = Depends(get_db)) -> Response:
     student = get_student_or_404(db, student_id)
+    ensure_class_writable(get_class_or_404(db, student.class_id))
     db.delete(student)
     db.flush()
     return Response(status_code=204)

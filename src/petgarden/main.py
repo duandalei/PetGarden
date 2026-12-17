@@ -12,7 +12,7 @@ import secrets
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from petgarden.api import classes, data, pets, rollcall, scoring, students, system
+from petgarden.api import classes, data, ecology, pets, rollcall, scoring, students, system
 from petgarden.api import settings as settings_api
 from petgarden.config import Settings
 from petgarden.db import create_engine_for, make_session_factory, seed_defaults
@@ -119,6 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(data.router)
     app.include_router(settings_api.router)
     app.include_router(system.router)
+    app.include_router(ecology.router)
 
     mount_static(app, settings.frontend_dist, portable=settings.portable)
     return app

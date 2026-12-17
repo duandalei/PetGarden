@@ -41,6 +41,9 @@ class StudentPatch(BaseModel):
     student_no: str | None = Field(default=None, max_length=20)
     seat_no: int | None = Field(default=None, ge=1, le=99)
     is_present: bool | None = None
+    group_id: int | None = Field(default=None, ge=0)  # 0 = 移出小组
+    seat_row: int | None = Field(default=None, ge=0, le=20)  # 0 = 清除座位图坐标
+    seat_col: int | None = Field(default=None, ge=0, le=20)
 
 
 class BulkIn(BaseModel):
@@ -85,6 +88,8 @@ class SettingsPatch(BaseModel):
     # 界面偏好存数据库 settings（随 U 盘走），不再用浏览器 localStorage
     last_class_id: int | None = None
     class_sort: ClassSortIn | None = None
+    # 第二备份提醒：导出后记时间 / 忽略后延后一周
+    backup_reminder_dismissed_until: str | None = Field(default=None, max_length=32)
 
 
 class RestoreIn(BaseModel):
@@ -94,3 +99,44 @@ class RestoreIn(BaseModel):
 class ImportIn(BaseModel):
     confirm: str
     backup: dict
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
+    color: str | None = Field(default=None, max_length=20)
+
+
+class GroupPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=20)
+    color: str | None = Field(default=None, max_length=20)
+    sort_order: int | None = None
+
+
+class AutoGroupIn(BaseModel):
+    group_count: int = Field(ge=1, le=12)
+
+
+class AssignGroupIn(BaseModel):
+    student_id: int
+    group_id: int | None = None
+
+
+class BatchScoreIn(BaseModel):
+    scope: str = Field(pattern="^(class|group)$")
+    group_id: int | None = None
+    delta: int = Field(default=1, ge=1, le=2)
+    reason: str | None = Field(default=None, max_length=60)
+
+
+class BatchUndoIn(BaseModel):
+    event_ids: list[int] = Field(max_length=200)
+
+
+class FairnessDismissIn(BaseModel):
+    key: str = Field(min_length=1, max_length=60)
+
+
+class NewTermIn(BaseModel):
+    name: str | None = Field(default=None, max_length=30)
+    grade: str | None = Field(default=None, max_length=30)
+    carry_students: bool = True
+    archive_old: bool = True

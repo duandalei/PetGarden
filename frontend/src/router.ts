@@ -17,6 +17,16 @@ const router = createRouter({
       meta: { bare: true },
     },
     {
+      path: '/ritual/:id',
+      component: () => import('./views/RitualView.vue'),
+      meta: { bare: true },
+    },
+    {
+      path: '/reports/:id',
+      component: () => import('./views/ReportsView.vue'),
+      meta: { bare: true },
+    },
+    {
       path: '/settings',
       component: () => import('./views/SettingsView.vue'),
     },

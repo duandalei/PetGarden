@@ -21,7 +21,23 @@ def _settings_payload(request: Request, db: Session) -> dict:
         row.key.removeprefix(SORT_KEY_PREFIX): row.value
         for row in db.scalars(select(Setting).where(Setting.key.like(f"{SORT_KEY_PREFIX}%")))
     }
+    from datetime import UTC, datetime, timedelta
+
+    last_export = get_setting(db, "last_export_at")
+    dismissed_until = get_setting(db, "backup_reminder_dismissed_until")
+    now = datetime.now(UTC)
+    reminder_due = True
+    if last_export:
+        try:
+            exported = datetime.strptime(last_export, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+            reminder_due = now - exported > timedelta(days=7)
+        except ValueError:
+            reminder_due = True
+    if dismissed_until and dismissed_until > now.strftime("%Y-%m-%dT%H:%M:%SZ"):
+        reminder_due = False
     return {
+        "backup_reminder_due": reminder_due,
+        "last_export_at": last_export,
         "motion_pref": get_setting(db, "motion_pref", "system"),
         "display_sort": get_setting(db, "display_sort", "seat"),
         "last_class_id": int(last_class_raw) if last_class_raw and last_class_raw.isdigit() else None,
@@ -57,6 +73,8 @@ def patch_settings(
         set_setting(db, "display_sort", body.display_sort)
     if body.last_class_id is not None:
         set_setting(db, "last_class_id", str(body.last_class_id))
+    if body.backup_reminder_dismissed_until is not None:
+        set_setting(db, "backup_reminder_dismissed_until", body.backup_reminder_dismissed_until)
     if body.class_sort is not None:
         set_setting(db, f"{SORT_KEY_PREFIX}{body.class_sort.class_id}", body.class_sort.sort)
     db.flush()

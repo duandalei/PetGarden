@@ -548,6 +548,37 @@
   animation: comfort-paw 0.9s ease-in-out both;
 }
 
+/* walk：栖息地走动步态（1.6s，约 4 步）——身体左右摆 + 上下颠，
+   双爪交替前后摆，影子随步频缩放；位移由 WanderPet 的外层 translateX 承担，
+   这里只做原地步态，不喷粒子（fx 配方 count=0）。 */
+.pet-root.anim-walk .pet-action {
+  animation: walk-bob 1.6s ease-in-out both;
+}
+
+.pet-root.anim-walk .pet-body {
+  animation: walk-sway 1.6s ease-in-out both;
+}
+
+.pet-root.anim-walk .pet-head {
+  animation: walk-head 1.6s ease-in-out both;
+}
+
+.pet-root.anim-walk .pet-paw-l {
+  animation: walk-paw-l 1.6s ease-in-out both;
+}
+
+.pet-root.anim-walk .pet-paw-r {
+  animation: walk-paw-r 1.6s ease-in-out both;
+}
+
+.pet-root.anim-walk .pet-shadow {
+  animation: shadow-walk 1.6s ease-in-out both;
+}
+
+.pet-root.anim-walk .pet-ear {
+  animation: walk-ear 1.6s ease-in-out both;
+}
+
 /* ================= 物种动作签名 ================= */
 
 /* 猫：跳跃时弓背、尾巴竖起；互动挥爪举得更高 */
@@ -700,6 +731,73 @@
 
 .species-dragon.anim-wake .pet-wing-r {
   animation: wing-stretch-r 0.8s ease-in-out both;
+}
+
+/* 物种走路签名：复用现有部件，只调步态幅度/节奏 */
+.species-cat.anim-walk .pet-tail {
+  animation: cat-tail-up 1.6s ease-in-out both;
+}
+
+.species-dog.anim-walk .pet-tail {
+  animation-duration: 0.28s;
+}
+
+.species-dog.anim-walk .pet-ear-l {
+  animation: dog-ear-fly-l 1.6s ease-in-out both;
+}
+
+.species-dog.anim-walk .pet-ear-r {
+  animation: dog-ear-fly-r 1.6s ease-in-out both;
+}
+
+/* 兔：蹦着走（小跳步），长耳随跳后贴 */
+.species-rabbit.anim-walk .pet-action {
+  animation: rabbit-walk-hop 1.6s ease-in-out both;
+}
+
+.species-rabbit.anim-walk .pet-ear-l {
+  animation: rabbit-ear-back-l 1.6s ease-in-out both;
+}
+
+.species-rabbit.anim-walk .pet-ear-r {
+  animation: rabbit-ear-back-r 1.6s ease-in-out both;
+}
+
+.species-rabbit.anim-walk .pet-shadow {
+  animation-name: shadow-rabbit;
+  animation-duration: 1.6s;
+}
+
+/* 熊猫：摇摇摆摆（身体摆幅加大、步频放慢感） */
+.species-panda.anim-walk .pet-body {
+  animation: panda-waddle 1.6s ease-in-out both;
+}
+
+.species-panda.anim-walk .pet-paw-l,
+.species-panda.anim-walk .pet-paw-r {
+  animation-duration: 1.6s;
+}
+
+/* 狐：尾巴画圈加速，头探向行进方向感 */
+.species-fox.anim-walk .pet-tail {
+  animation: fox-tail-circle 1.1s ease-in-out both;
+}
+
+/* 青龙：悬浮滑行（不迈步颠簸），翼持续扇动、影子保持悬浮缩放 */
+.species-dragon.anim-walk .pet-action {
+  animation: dragon-glide 1.6s ease-in-out both;
+}
+
+.species-dragon.anim-walk .pet-wing-l {
+  animation: wing-spread-l 0.55s ease-in-out infinite;
+}
+
+.species-dragon.anim-walk .pet-wing-r {
+  animation: wing-spread-r 0.55s ease-in-out infinite;
+}
+
+.species-dragon.anim-walk .pet-shadow {
+  animation: shadow-hover 1.6s ease-in-out both;
 }
 
 /* ================= 特效层 fx ================= */
@@ -1232,6 +1330,67 @@
   45% { transform: translate(-4px, -11px) rotate(-18deg); }
 }
 
+/* walk 步态：1.6s 内 4 步（每步 0.4s），首尾回到中立姿态便于与外层位移衔接 */
+@keyframes walk-bob {
+  0%, 100% { transform: translateY(0); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: translateY(-3.5px); }
+  25%, 50%, 75% { transform: translateY(0.5px); }
+}
+
+@keyframes walk-sway {
+  0%, 50%, 100% { transform: rotate(0deg) scale(1, 1); }
+  12.5%, 62.5% { transform: rotate(-3.2deg) scale(1.01, 0.99); }
+  37.5%, 87.5% { transform: rotate(3.2deg) scale(1.01, 0.99); }
+}
+
+@keyframes walk-head {
+  0%, 50%, 100% { transform: translateY(0) rotate(0deg); }
+  12.5%, 62.5% { transform: translateY(-1.5px) rotate(2.4deg); }
+  37.5%, 87.5% { transform: translateY(-1.5px) rotate(-2.4deg); }
+}
+
+/* 双爪交替：左爪抬时右爪落，相位差半个步频 */
+@keyframes walk-paw-l {
+  0%, 50%, 100% { transform: translate(0, 0) rotate(0deg); }
+  12.5%, 62.5% { transform: translate(-4px, -9px) rotate(-20deg); }
+  37.5%, 87.5% { transform: translate(2px, 1px) rotate(7deg); }
+}
+
+@keyframes walk-paw-r {
+  0%, 50%, 100% { transform: translate(0, 0) rotate(0deg); }
+  12.5%, 62.5% { transform: translate(-2px, 1px) rotate(-7deg); }
+  37.5%, 87.5% { transform: translate(4px, -9px) rotate(20deg); }
+}
+
+@keyframes shadow-walk {
+  0%, 25%, 50%, 75%, 100% { transform: scale(1.02); opacity: 0.085; }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: scale(0.9); opacity: 0.065; }
+}
+
+@keyframes walk-ear {
+  0%, 50%, 100% { transform: rotate(0deg); }
+  12.5%, 62.5% { transform: rotate(-5deg) translateY(-1px); }
+  37.5%, 87.5% { transform: rotate(5deg) translateY(-1px); }
+}
+
+@keyframes rabbit-walk-hop {
+  0%, 25%, 50%, 75%, 100% { transform: translateY(0) scale(1.04, 0.95); }
+  12.5%, 37.5%, 62.5%, 87.5% { transform: translateY(-13px) scale(0.96, 1.05); }
+}
+
+@keyframes panda-waddle {
+  0%, 50%, 100% { transform: rotate(0deg) scale(1, 1); }
+  12.5%, 62.5% { transform: rotate(-5.5deg) scale(1.02, 0.98); }
+  37.5%, 87.5% { transform: rotate(5.5deg) scale(1.02, 0.98); }
+}
+
+@keyframes dragon-glide {
+  0%, 100% { transform: translateY(-4px) rotate(0deg); }
+  25% { transform: translateY(-9px) rotate(-1.6deg); }
+  50% { transform: translateY(-5px) rotate(0deg); }
+  75% { transform: translateY(-9px) rotate(1.6deg); }
+}
+
 /* ================= keyframes：物种动作签名 ================= */
 
 @keyframes cat-jump-arch {
@@ -1445,6 +1604,48 @@
   100% { opacity: 1; }
 }
 
+/* ================= 迎新走入 / 毕业走向荣誉区（HTML 层可复用类） =================
+   用法：把类加在包裹 PetSprite/WanderPet 的容器上（不要加在 .pet-root 上），
+   并同时给宠物触发 walk 反应让步态与位移同步，例如：
+     <div class="pet-walk-in"><PetSprite :reaction="{ type: 'walk', nonce }" /></div>
+     <div class="pet-walk-to-honor"><PetSprite :reaction="{ type: 'walk', nonce }" /></div>
+   位移幅度可用 CSS 变量按容器宽度调整：--walk-in-from（默认 -70%）、
+   --walk-honor-to（默认 55%）、--walk-honor-scale（默认 0.78）。
+   动画结束定格（both）；reduced-motion 时直接呈现终态、无位移过程。 */
+
+.pet-walk-in {
+  animation: pet-walk-in 2.4s ease-in-out both;
+  will-change: transform, opacity;
+}
+
+.pet-walk-to-honor {
+  animation: pet-walk-to-honor 2.8s ease-in-out both;
+  will-change: transform, opacity;
+}
+
+@keyframes pet-walk-in {
+  0% { transform: translateX(var(--walk-in-from, -70%)) translateY(0); opacity: 0; }
+  12% { opacity: 1; }
+  /* 小幅上下颠模拟步伐，幅度随接近终点收敛 */
+  25% { transform: translateX(calc(var(--walk-in-from, -70%) * 0.68)) translateY(-1.5%); }
+  45% { transform: translateX(calc(var(--walk-in-from, -70%) * 0.42)) translateY(0); }
+  65% { transform: translateX(calc(var(--walk-in-from, -70%) * 0.2)) translateY(-1.2%); }
+  82% { transform: translateX(calc(var(--walk-in-from, -70%) * 0.06)) translateY(0); }
+  100% { transform: translateX(0) translateY(0); opacity: 1; }
+}
+
+@keyframes pet-walk-to-honor {
+  0% { transform: translateX(0) translateY(0) scale(1); opacity: 1; }
+  25% { transform: translateX(calc(var(--walk-honor-to, 55%) * 0.3)) translateY(-1.5%) scale(0.94); }
+  50% { transform: translateX(calc(var(--walk-honor-to, 55%) * 0.58)) translateY(0) scale(0.88); }
+  75% { transform: translateX(calc(var(--walk-honor-to, 55%) * 0.84)) translateY(-1.2%) scale(0.82); }
+  100% {
+    transform: translateX(var(--walk-honor-to, 55%)) translateY(0)
+      scale(var(--walk-honor-scale, 0.78));
+    opacity: 1;
+  }
+}
+
 /* ================= 减少动效：系统偏好或应用内开关 =================
    动作降级为淡入淡出，粒子/光柱/光环全关，静态姿态（垂耳/下沉）保留。 */
 
@@ -1467,6 +1668,16 @@
   .pet-root.species-dragon .pet-action {
     transform: translateY(-3px);
   }
+
+  /* 迎新/毕业：无位移过程，直接定格终态 */
+  .pet-walk-in {
+    animation: pet-fade 0.25s ease-out both;
+  }
+
+  .pet-walk-to-honor {
+    animation: none;
+    transform: translateX(var(--walk-honor-to, 55%)) scale(var(--walk-honor-scale, 0.78));
+  }
 }
 
 html[data-motion='reduced'] .pet-root,
@@ -1486,4 +1697,13 @@ html[data-motion='reduced'] .pet-root[class*='anim-'] .pet-action {
 
 html[data-motion='reduced'] .pet-root.species-dragon .pet-action {
   transform: translateY(-3px);
+}
+
+html[data-motion='reduced'] .pet-walk-in {
+  animation: pet-fade 0.25s ease-out both;
+}
+
+html[data-motion='reduced'] .pet-walk-to-honor {
+  animation: none;
+  transform: translateX(var(--walk-honor-to, 55%)) scale(var(--walk-honor-scale, 0.78));
 }

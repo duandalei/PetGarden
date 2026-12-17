@@ -15,7 +15,7 @@ export interface LastAction {
 }
 
 /** 评分乐观更新 / 回滚 / 最近一次撤销。 */
-export function useScoring() {
+export function useScoring(onEventCompleted?: (res: ScoreResponse) => void) {
   const roster = useRosterStore()
   const catalog = useCatalogStore()
   const toast = useToastStore()
@@ -64,6 +64,7 @@ export function useScoring() {
         reason: reason ?? null,
       })
       roster.applyScoreResponse(res)
+      if (res.event_just_completed) onEventCompleted?.(res)
       lastAction.value = {
         studentId: student.id,
         studentName: res.student.name,

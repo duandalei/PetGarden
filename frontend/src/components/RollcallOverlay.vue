@@ -2,7 +2,10 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 
 import { api, ApiError } from '../api/client'
-import type { RollcallResponse } from '../api/types'
+import type { RollcallResponse, ScoreResponse } from '../api/types'
+import { PLUS_REASONS } from '../utils/constants'
+import { useRosterStore } from '../stores/roster'
+import { useToastStore } from '../stores/toast'
 import { useReducedMotion } from '../composables/useReducedMotion'
 import PetSprite from './pets/PetSprite.vue'
 import type { PetLevel } from './pets/types'
@@ -14,7 +17,27 @@ const props = defineProps<{
   motionPref: 'system' | 'reduced'
 }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; praised: [] }>()
+const roster = useRosterStore()
+const toast = useToastStore()
+const praised = ref(false)
+
+async function praise(reason: string) {
+  if (!result.value || praised.value) return
+  try {
+    const res = await api.post<ScoreResponse>(
+      `/api/students/${result.value.student.id}/score`,
+      { delta: 1, reason },
+    )
+    roster.applyScoreResponse(res)
+    result.value = { ...result.value, student: res.student }
+    praised.value = true
+    toast.push(`已表扬 ${res.student.name}：${reason}`, 'success')
+    emit('praised')
+  } catch (err) {
+    toast.push(err instanceof ApiError ? err.message : '操作失败。', 'error')
+  }
+}
 
 const { isReduced } = useReducedMotion()
 
@@ -46,6 +69,7 @@ watch(
 async function roll() {
   phase.value = 'rolling'
   result.value = null
+  praised.value = false
   announce.value = ''
   let response: RollcallResponse
   try {
@@ -151,6 +175,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           {{ phase === 'done' && result ? result.student.name : rollingName || NAMES_PLACEHOLDER }}
         </p>
         <p v-if="result" class="rollcall-pool">候选 {{ result.pool_size }} 人</p>
+        <div v-if="phase === 'done' && result" class="rollcall-praise">
+          <span>{{ praised ? '已表扬 ✓ 还可以再抽一位' : '回答得好？顺手表扬：' }}</span>
+          <button
+            v-for="reason in PLUS_REASONS" :key="reason" type="button"
+            class="btn praise-btn" :disabled="praised" @click="praise(reason)"
+          >{{ reason }} +1</button>
+        </div>
         <div class="rollcall-actions">
           <button type="button" class="btn btn-primary rollcall-again" @click="reroll">
             再抽一次（空格）
@@ -221,6 +252,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   font-size: 14px;
 }
 
+.rollcall-praise {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 10px; max-width: 900px; color: var(--ink-soft); font-weight: 600;
+}
+.praise-btn { min-height: 56px; padding: 10px 20px; font-size: 16px; }
 .rollcall-actions {
   display: flex;
   gap: 12px;

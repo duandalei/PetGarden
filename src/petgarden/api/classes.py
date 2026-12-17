@@ -48,6 +48,8 @@ def patch_class(
     class_id: int, body: ClassPatch, db: Session = Depends(get_db)
 ) -> dict:
     cls = get_class_or_404(db, class_id)
+    if cls.archived_at:
+        raise AppError(409, "CLASS_ARCHIVED", "这个班级已学期归档，只读可查。")
     if body.name is not None:
         cls.name = body.name.strip()
     if body.grade is not None:

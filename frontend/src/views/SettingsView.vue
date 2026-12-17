@@ -19,6 +19,28 @@ const restoreTarget = ref<BackupInfo | null>(null)
 const importFile = ref<File | null>(null)
 const importConfirm = ref('')
 const importing = ref(false)
+const logLines = ref<string[]>([])
+const logsOpen = ref(false)
+
+async function toggleLogs() {
+  logsOpen.value = !logsOpen.value
+  if (logsOpen.value) {
+    try {
+      logLines.value = (await api.get<{ lines: string[] }>('/api/system/logs?lines=120')).lines
+    } catch {
+      logLines.value = ['日志读取失败。']
+    }
+  }
+}
+
+async function exportDiagnostics() {
+  try {
+    const res = await api.post<{ filename: string; location: string }>('/api/system/diagnostics')
+    toast.push(`诊断包已导出到 ${res.location}（${res.filename}），不含学生姓名与分数。`, 'success', 6000)
+  } catch (err) {
+    toast.push(err instanceof ApiError ? err.message : '导出失败。', 'error')
+  }
+}
 
 onMounted(async () => {
   try {
@@ -184,6 +206,21 @@ async function importData() {
     </section>
 
     <section class="card settings-section">
+      <h2>第二备份与故障排查</h2>
+      <p v-if="settings?.backup_reminder_due" class="settings-note">
+        🛟 距上次导出已超过一周，建议导出一份复制到第二只 U 盘或电脑。
+      </p>
+      <p v-else class="settings-note">上次导出：{{ settings?.last_export_at?.slice(0, 10) ?? '暂无' }}</p>
+      <div class="settings-row">
+        <button type="button" class="btn" @click="exportData">导出第二备份</button>
+        <button type="button" class="btn" @click="exportDiagnostics">一键导出诊断包</button>
+        <button type="button" class="btn" @click="toggleLogs">{{ logsOpen ? '收起日志' : '查看最近日志' }}</button>
+      </div>
+      <pre v-if="logsOpen" class="log-view">{{ logLines.join('\n') || '暂无日志。' }}</pre>
+      <p class="settings-note">诊断包只含版本、数量统计与日志，不含学生姓名和分数明细，可放心发给维护者。</p>
+    </section>
+
+    <section class="card settings-section">
       <h2>关于</h2>
       <p class="settings-note">
         PetGarden v{{ settings?.version }}（构建于 {{ settings?.build_time }}）。
@@ -216,6 +253,10 @@ async function importData() {
   font-size: 16px;
 }
 
+.log-view {
+  max-height: 320px; overflow: auto; padding: 12px; border-radius: var(--radius-sm);
+  background: var(--surface-sunken); font-size: 12px; white-space: pre-wrap; word-break: break-all;
+}
 .backup-title {
   margin: 18px 0 8px;
   font-size: 17px;

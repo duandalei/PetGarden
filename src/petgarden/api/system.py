@@ -55,6 +55,10 @@ def create_backup(request: Request) -> dict:
 def export_to_usb(request: Request, db: Session = Depends(get_db)) -> dict:
     settings = request.app.state.settings
     path, _payload = write_export_file(db, settings.exports_dir)
+    from petgarden.db import set_setting, utcnow
+
+    set_setting(db, "last_export_at", utcnow())
+    db.flush()
     return {
         "ok": True,
         "filename": path.name,
@@ -89,3 +93,56 @@ def restore(body: RestoreIn, request: Request) -> dict:
     request.app.state.session_factory = make_session_factory(new_engine)
     logger.info("database restored from %s", filename)
     return {"ok": True, "restored_from": filename}
+
+
+@router.get("/logs")
+def recent_logs(request: Request, lines: int = 200) -> dict:
+    """设置页查看最近日志（日志不记学生姓名与积分明细）。"""
+    settings = request.app.state.settings
+    log_files = sorted(settings.logs_dir.glob("petgarden-*.log"), reverse=True)
+    content: list[str] = []
+    for path in log_files[:2]:
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace").splitlines() + content
+        except OSError:
+            continue
+    return {"lines": content[-max(1, min(lines, 500)):]}
+
+
+@router.post("/diagnostics")
+def export_diagnostics(request: Request, db: Session = Depends(get_db)) -> dict:
+    """一键导出诊断包到 data/exports/：版本/计数/备份清单/最近日志，
+    不含学生姓名、积分明细等隐私。"""
+    import json
+    import platform
+
+    from sqlalchemy import func, select
+
+    from petgarden.db import utcnow
+    from petgarden.models import Class, ScoreEvent, Student
+
+    settings = request.app.state.settings
+    settings.exports_dir.mkdir(parents=True, exist_ok=True)
+    logs = recent_logs(request, lines=300)["lines"]
+    payload = {
+        "generated_at": utcnow(),
+        "version": settings.version,
+        "build_time": settings.build_time,
+        "portable": settings.portable,
+        "platform": platform.platform(),
+        "counts": {
+            "classes": int(db.scalar(select(func.count(Class.id))) or 0),
+            "students": int(db.scalar(select(func.count(Student.id))) or 0),
+            "score_events": int(db.scalar(select(func.count(ScoreEvent.id))) or 0),
+        },
+        "backups": snapshots.list_backups(settings.backups_dir),
+        "recent_logs": logs,
+    }
+    stamp = utcnow().replace(":", "").replace("-", "").replace("T", "-").rstrip("Z")
+    path = settings.exports_dir / f"petgarden-diagnostics-{stamp}.json"
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "ok": True,
+        "filename": path.name,
+        "location": "已保存到 U 盘 data 文件夹的 exports 里。诊断包不含学生姓名和积分明细，可以发给开发者排查。",
+    }

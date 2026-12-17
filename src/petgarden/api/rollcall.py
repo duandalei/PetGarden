@@ -26,7 +26,9 @@ _rng = random.SystemRandom()
 
 @router.post("/rollcall")
 def rollcall(class_id: int, body: RollcallIn, db: Session = Depends(get_db)) -> dict:
-    get_class_or_404(db, class_id)
+    from petgarden.services.ecology import ensure_class_writable
+
+    ensure_class_writable(get_class_or_404(db, class_id))
     students = list(
         db.scalars(select(Student).where(Student.class_id == class_id)).all()
     )
@@ -64,8 +66,35 @@ def display(class_id: int, db: Session = Depends(get_db)) -> dict:
         db.scalars(select(Student).where(Student.class_id == class_id)).all()
     )
     students = sort_students(students, "seat")
+    from petgarden.services.ecology import ecology_payload
+
+    eco = ecology_payload(db, class_id)
+    from petgarden.models import PetInstance
+
+    honor_pets = []
+    graduated = db.scalars(
+        select(PetInstance)
+        .join(Student, PetInstance.student_id == Student.id)
+        .where(Student.class_id == class_id, PetInstance.status == "graduated")
+        .order_by(PetInstance.graduated_at)
+    ).all()
+    names = {s.id: s.name for s in students}
+    for pet in graduated:
+        honor_pets.append(
+            {
+                "id": pet.id,
+                "student_name": names.get(pet.student_id, ""),
+                "species": pet.species,
+                "pet_name": pet.name,
+                "level": pet.best_level,
+            }
+        )
     return {
         "class": class_to_summary(db, cls),
         "students": [student_to_dict(db, s) for s in students],
+        "groups": eco["groups"],
+        "weekly_event": eco["weekly_event"],
+        "garden_elements": eco["garden_elements"],
+        "honor_pets": honor_pets,
         "server_time": utcnow(),
     }

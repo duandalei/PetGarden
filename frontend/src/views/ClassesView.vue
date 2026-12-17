@@ -18,6 +18,23 @@ const toast = useToastStore()
 const router = useRouter()
 
 const lastClassId = ref<number | null>(null)
+const backupReminder = ref(false)
+
+async function exportBackup() {
+  try {
+    const res = await api.post<{ filename: string; location: string }>('/api/system/export')
+    backupReminder.value = false
+    toast.push(`已导出 ${res.filename}，请复制一份到第二只 U 盘或电脑。`, 'success', 6000)
+  } catch (err) {
+    toast.push(err instanceof ApiError ? err.message : '导出失败。', 'error')
+  }
+}
+
+async function dismissReminder() {
+  backupReminder.value = false
+  const until = new Date(Date.now() + 7 * 86400000).toISOString()
+  await api.patch('/api/settings', { backup_reminder_dismissed_until: until }).catch(() => undefined)
+}
 
 const dialogOpen = ref(false)
 const editingId = ref<number | null>(null)
@@ -34,6 +51,7 @@ onMounted(async () => {
   try {
     const settings = await api.get<SettingsData>('/api/settings')
     lastClassId.value = settings.last_class_id
+    backupReminder.value = settings.backup_reminder_due
     await classesStore.fetchAll()
   } catch (err) {
     toast.push(err instanceof ApiError ? err.message : '加载班级失败。', 'error')
@@ -113,6 +131,12 @@ function enterClass(id: number) {
       </div>
     </header>
 
+    <div v-if="backupReminder" class="backup-reminder">
+      <span>🛟 第二备份提醒：花园数据只在这一只 U 盘上，导出一份复制到第二只 U 盘或电脑更安心。</span>
+      <button type="button" class="btn btn-small btn-primary" @click="exportBackup">立即导出</button>
+      <button type="button" class="btn btn-small" @click="dismissReminder">下周再提醒</button>
+    </div>
+
     <EmptyState
       v-if="isEmpty"
       title="这个花园还没有班级"
@@ -134,11 +158,13 @@ function enterClass(id: number) {
       >
         <div class="class-card-head">
           <h2>{{ cls.name }}</h2>
-          <span v-if="cls.id === lastClassId" class="badge">上次使用</span>
+          <span v-if="cls.archived" class="badge">已归档</span>
+          <span v-else-if="cls.id === lastClassId" class="badge">上次使用</span>
         </div>
         <p class="class-grade">{{ cls.grade || '未设置年级' }}</p>
         <div class="class-stats">
           <span>{{ cls.student_count }} 名学生</span>
+          <span v-if="!cls.archived && cls.student_count">本周表扬覆盖 {{ Math.round(cls.weekly_coverage * 100) }}%</span>
         </div>
         <div class="class-previews" aria-hidden="true">
           <PetSprite
@@ -237,6 +263,11 @@ function enterClass(id: number) {
   font-size: 30px;
 }
 
+.backup-reminder {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  margin-bottom: 16px; padding: 14px 18px; border: 1px dashed var(--line);
+  border-radius: var(--radius-sm); background: var(--surface-sunken); font-weight: 600;
+}
 .classes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

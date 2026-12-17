@@ -24,6 +24,10 @@ router = APIRouter(prefix="/api", tags=["data"])
 @router.get("/export")
 def export_data(request: Request, db: Session = Depends(get_db)) -> JSONResponse:
     path, payload = write_export_file(db, request.app.state.settings.exports_dir)
+    from petgarden.db import set_setting, utcnow
+
+    set_setting(db, "last_export_at", utcnow())
+    db.flush()
     return JSONResponse(
         payload,
         headers={

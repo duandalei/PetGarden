@@ -28,6 +28,9 @@ const student: Student = {
   can_switch_pet: false,
   divine_unlocked: false,
   is_present: true,
+    group_id: null,
+    seat_row: null,
+    seat_col: null,
   last_picked_at: null,
   updated_at: '2026-10-25T08:30:00Z',
 }

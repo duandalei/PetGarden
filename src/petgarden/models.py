@@ -24,6 +24,23 @@ class Class(Base):
     grade: Mapped[str | None] = mapped_column(String(30), nullable=True)
     color: Mapped[str] = mapped_column(String(20), default="moss")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    # P3 学期归档：非空即只读，数据完整保留可查
+    archived_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(32))
+    updated_at: Mapped[str] = mapped_column(String(32))
+
+
+class Group(Base):
+    """小组（P2 栖息地）：固定座位序排列，不按进度排序、不排名。"""
+
+    __tablename__ = "groups"
+    __table_args__ = (Index("idx_groups_class", "class_id", "sort_order"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(20))
+    color: Mapped[str] = mapped_column(String(20), default="moss")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
 
@@ -54,6 +71,12 @@ class Student(Base):
     species: Mapped[str] = mapped_column(String(10))
     is_present: Mapped[int] = mapped_column(Integer, default=1)
     last_picked_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # P2：所属小组与座位图坐标（行/列，1 起；空 = 未排座位图）
+    group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("groups.id", ondelete="SET NULL"), nullable=True
+    )
+    seat_row: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    seat_col: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
     updated_at: Mapped[str] = mapped_column(String(32))
 
@@ -124,3 +147,58 @@ class ScoreEvent(Base):
     pet_instance_id: Mapped[int | None] = mapped_column(
         ForeignKey("pet_instances.id", ondelete="SET NULL"), nullable=True
     )
+
+class WeeklyEvent(Base):
+    """周事件实例（P2）：每周一按确定性轮换自动开启，教师零配置。
+
+    可换一个（每周限 2 次）或关闭；完成时记录 completed_at 并
+    给花园累积对应场景元素（garden_elements），同元素重复完成升级。
+    """
+
+    __tablename__ = "weekly_events"
+    __table_args__ = (
+        Index("uq_weekly_events_class_week", "class_id", "week_start", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"))
+    week_start: Mapped[str] = mapped_column(String(10))  # 本地周一日期 YYYY-MM-DD
+    template_id: Mapped[str] = mapped_column(String(20))
+    swaps_used: Mapped[int] = mapped_column(Integer, default=0)
+    disabled: Mapped[int] = mapped_column(Integer, default=0)
+    completed_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(32))
+    updated_at: Mapped[str] = mapped_column(String(32))
+
+
+class GardenElement(Base):
+    """花园场景元素（P2）：周事件完成累积，学期集体记忆。"""
+
+    __tablename__ = "garden_elements"
+    __table_args__ = (
+        Index("uq_garden_elements_class_key", "class_id", "element_key", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"))
+    element_key: Mapped[str] = mapped_column(String(20))
+    level: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[str] = mapped_column(String(32))
+
+
+class Honor(Base):
+    """周五仪式荣誉记录（P2）：只记获得过什么，不累计成可比较总分。
+
+    用于轮换防垄断与学期覆盖率追踪（保证每个学生轮到上台）。
+    """
+
+    __tablename__ = "honors"
+    __table_args__ = (Index("idx_honors_class_week", "class_id", "week_start"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"))
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"))
+    week_start: Mapped[str] = mapped_column(String(10))
+    category: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[str] = mapped_column(String(32))

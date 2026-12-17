@@ -102,7 +102,7 @@ def test_legacy_db_adoption_zero_loss(tmp_path: Path) -> None:
     names = [r[0] for r in conn.execute("SELECT name FROM students ORDER BY id")]
     scores = [r[0] for r in conn.execute("SELECT score FROM students ORDER BY id")]
     conn.close()
-    assert version == "0002_dual_track_pets"
+    assert version == "0003_ecology_archive"
     assert names == [f"学生{i}" for i in range(1, 6)]
     assert scores == [41, 42, 43, 44, 45]
     # 迁移前自动备份存在且可读
@@ -116,7 +116,7 @@ def test_fresh_db_migrates_to_head(tmp_path: Path) -> None:
     conn = sqlite3.connect(settings.db_path)
     version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     conn.close()
-    assert version == "0002_dual_track_pets"
+    assert version == "0003_ecology_archive"
 
 
 def test_corrupt_db_recovers_from_backup(tmp_path: Path) -> None:

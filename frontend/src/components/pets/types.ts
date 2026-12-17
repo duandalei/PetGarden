@@ -4,8 +4,8 @@ export type PetLevel = 1 | 2 | 3 | 4 | 5
 /** 基础状态（持续表现）：待机 / 好奇 / 开心 / 困了 / 低落（sad 仅教师私有视图使用）。 */
 export type PetState = 'idle' | 'curious' | 'happy' | 'sleepy' | 'sad'
 
-/** 动作层（一次性播放，播完回到基础状态）。 */
-export type PetAction = 'jump' | 'interact' | 'levelup' | 'evolve' | 'wake' | 'comfort'
+/** 动作层（一次性播放，播完回到基础状态）。walk 为栖息地走动步态（WanderPet 周期触发）。 */
+export type PetAction = 'jump' | 'interact' | 'levelup' | 'evolve' | 'wake' | 'comfort' | 'walk'
 
 /** 特效质量分级：full 全开，balanced 粒子减半，smooth 关粒子与光环旋转。 */
 export type PetQuality = 'full' | 'balanced' | 'smooth'

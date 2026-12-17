@@ -48,6 +48,8 @@ export const ACTION_PARTICLES: Record<
   evolve: { kinds: ['spark', 'star'], count: 16, layout: 'ring' },
   wake: { kinds: ['spark'], count: 4, layout: 'burst' },
   comfort: { kinds: ['heart'], count: 3, layout: 'rise' },
+  // walk 是高频环境步态，不喷粒子（45 只同屏时避免粒子风暴）
+  walk: { kinds: ['spark'], count: 0, layout: 'burst' },
 }
 
 export function particleCount(action: PetAction, quality: PetQuality): number {

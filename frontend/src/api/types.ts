@@ -10,6 +10,9 @@ export interface ClassSummary {
   preview_species: string[]
   created_at: string
   updated_at: string
+  archived: boolean
+  archived_at: string | null
+  weekly_coverage: number
 }
 
 export interface Student {
@@ -36,6 +39,9 @@ export interface Student {
   can_switch_pet: boolean
   divine_unlocked: boolean
   is_present: boolean
+  group_id: number | null
+  seat_row: number | null
+  seat_col: number | null
   last_picked_at: string | null
   updated_at: string
 }
@@ -90,6 +96,8 @@ export interface ScoreResponse {
   level_up: boolean
   stage_changed: boolean
   can_undo: boolean
+  weekly_event?: WeeklyEventInfo
+  event_just_completed?: boolean
 }
 
 export interface PetSpeciesInfo {
@@ -142,6 +150,10 @@ export interface RollcallResponse {
 export interface DisplayData {
   class: ClassSummary
   students: Student[]
+  groups: GroupInfo[]
+  weekly_event: WeeklyEventInfo
+  garden_elements: GardenElementInfo[]
+  honor_pets: HonorPet[]
   server_time: string
 }
 
@@ -155,6 +167,8 @@ export interface SettingsData {
   portable: boolean
   data_location: string
   startup_notice: string | null
+  backup_reminder_due: boolean
+  last_export_at: string | null
 }
 
 export interface BackupInfo {
@@ -185,4 +199,122 @@ export interface BulkResult {
 export interface StudentDetail {
   student: Student
   recent_events: ScoreEvent[]
+}
+// ---- P2 班级生态 ----
+export interface GroupInfo {
+  id: number
+  class_id: number
+  name: string
+  color: string
+  sort_order: number
+  member_ids: number[]
+  stage: number
+  stage_name: string
+  stage_progress: number
+  reached: boolean
+  term_stars?: number
+}
+
+export interface WeeklyEventInfo {
+  week_start: string
+  template_id: string
+  name: string
+  icon: string
+  goal_text: string
+  element: string
+  disabled: boolean
+  swaps_left: number
+  completed: boolean
+  progress_ratio: number
+  current: number
+  target: number
+  remaining: number
+  parts: Array<{ label: string; current: number; target: number; done: boolean }>
+  student_count: number
+}
+
+export interface GardenElementInfo {
+  key: string
+  level: number
+}
+
+export interface EcologyData {
+  groups: GroupInfo[]
+  weekly_event: WeeklyEventInfo
+  garden_elements: GardenElementInfo[]
+}
+
+export interface FairnessItem {
+  key: string
+  kind: 'unseen' | 'unpicked' | 'care'
+  student_id: number
+  student_name: string
+  text: string
+}
+
+export interface RitualHonor {
+  category: string
+  title: string
+  student: Student
+  count: number
+}
+
+export interface RitualData {
+  week_start: string
+  weekly_event: WeeklyEventInfo
+  garden_elements: GardenElementInfo[]
+  groups: GroupInfo[]
+  reached_groups: GroupInfo[]
+  honors: RitualHonor[]
+  graduations: Student[]
+  next_event: { template_id: string; name: string; icon: string; goal_text: string }
+  coverage: { honored: number; total: number; ratio: number }
+  already_recorded: boolean
+}
+
+export interface BatchScoreResponse {
+  count: number
+  event_ids: number[]
+  students: Student[]
+  weekly_event: WeeklyEventInfo
+  event_just_completed: boolean
+}
+
+// ---- P3 数据复利 ----
+export interface WeeklyReport {
+  class: ClassSummary
+  week_start: string
+  student_count: number
+  positive_events: number
+  praised_count: number
+  coverage_ratio: number
+  categories: Array<{ key: string; name: string; count: number }>
+  top_reasons: Array<{ reason: string; count: number }>
+  concentration: { top_share: number; note: string | null }
+  unseen: Array<{ id: number; name: string }>
+  weekly_event: WeeklyEventInfo
+  groups: GroupInfo[]
+  garden_elements: GardenElementInfo[]
+}
+
+export interface ParentSheet {
+  student: { id: number; name: string }
+  class_name: string
+  pet: { species: string; species_name: string; name: string; level: number; stage: string; growth: number }
+  personality_tags: PersonalityTag[]
+  total_praise: number
+  top_reasons: Array<{ reason: string; count: number }>
+  categories: Array<{ key: string; name: string; count: number }>
+  weekly_curve: Array<{ week_start: string; count: number }>
+  highlights: Array<{ reason: string; created_at: string }>
+  companions: PetInstanceInfo[]
+  honors: Array<{ title: string; week_start: string }>
+}
+
+export interface HonorPet {
+  id: number
+  student_name: string
+  species: string
+  pet_name: string
+  level: number
 }
