@@ -51,8 +51,14 @@ Push-Location (Join-Path $Root "dist-release")
 tar -a -c -f "PetGarden-portable.zip" "PetGarden"
 Pop-Location
 if (-not (Test-Path $Zip)) { throw "Zip creation failed" }
-$ZipEntries = tar -t -f $Zip
-if (-not ($ZipEntries -match "_internal/python3")) { throw "Zip is missing _internal runtime files" }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$ZipArchive = [System.IO.Compression.ZipFile]::OpenRead($Zip)
+try {
+    $EntryNames = $ZipArchive.Entries | ForEach-Object { $_.FullName }
+} finally {
+    $ZipArchive.Dispose()
+}
+if (-not ($EntryNames -match "_internal/python3.*\.dll")) { throw "Zip is missing _internal runtime files" }
 $Hash = (Get-FileHash $Zip -Algorithm SHA256).Hash
 "$Hash  PetGarden-portable.zip" | Out-File (Join-Path $Root "dist-release\SHA256SUMS.txt") -Encoding ascii
 
