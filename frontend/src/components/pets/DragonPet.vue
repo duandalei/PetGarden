@@ -3,33 +3,49 @@ import { computed } from 'vue'
 
 import PetFace from './PetFace.vue'
 import StageAccessories from './StageAccessories.vue'
-import type { PetLevel, PetMood } from './types'
+import type { PetLevel, PetState } from './types'
 
 const props = defineProps<{
   level: PetLevel
-  mood: PetMood
+  state: PetState
 }>()
 
-const earTilt = computed(() => (props.mood === 'sad' ? 6 : props.mood === 'happy' ? -2 : 0))
-const headTilt = computed(() => (props.mood === 'sad' ? -2.5 : props.mood === 'happy' ? 0.5 : 0))
+/** 耳倾斜（正值向外垂）：好奇竖耳、困倦/低落垂耳。 */
+const EAR_TILT: Record<PetState, number> = { idle: 0, curious: -4, happy: -2, sleepy: 3, sad: 8 }
+/** 头倾斜：好奇歪头、困倦点头、低落垂头。 */
+const HEAD_TILT: Record<PetState, number> = { idle: 0, curious: 7, happy: 0.5, sleepy: 4, sad: -3 }
+/** 头部下沉量（px）：好奇前倾微抬，困倦/低落下沉。 */
+const HEAD_DROP: Record<PetState, number> = { idle: 0, curious: -1.5, happy: 0, sleepy: 3, sad: 4.5 }
+
+const earTilt = computed(() => EAR_TILT[props.state])
+const headTilt = computed(() => HEAD_TILT[props.state])
+const headDrop = computed(() => HEAD_DROP[props.state])
 const wingScale = computed(() => (0.82 + props.level * 0.055).toFixed(2))
 </script>
 
 <template>
-  <!-- 龙翼（L5 时最大，随等级展开） -->
+  <!-- 龙翼（L5 时最大，随等级展开）：左右翼独立节点，各绕肩部枢轴扇动 -->
   <g class="dragon-wings" :transform="`translate(100 130) scale(${wingScale}) translate(-100 -130)`">
-    <path
-      d="M72 122 C58 98 34 78 20 84 C30 98 30 110 26 122 C38 118 46 124 50 134 C58 128 66 132 74 138 Z"
-      fill="var(--pet-inner)" stroke="var(--pet-ink)" stroke-width="2" stroke-linejoin="round"
-    />
-    <path
-      d="M128 122 C142 98 166 78 180 84 C170 98 170 110 174 122 C162 118 154 124 150 134 C142 128 134 132 126 138 Z"
-      fill="var(--pet-inner)" stroke="var(--pet-ink)" stroke-width="2" stroke-linejoin="round"
-    />
-    <path
-      d="M70 120 L28 92 M70 122 L32 111 M130 120 L172 92 M130 122 L168 111"
-      stroke="var(--pet-accent)" stroke-width="1.4" opacity="0.38" stroke-linecap="round"
-    />
+    <g class="pet-wing pet-wing-l">
+      <path
+        d="M72 122 C58 98 34 78 20 84 C30 98 30 110 26 122 C38 118 46 124 50 134 C58 128 66 132 74 138 Z"
+        fill="var(--pet-inner)" stroke="var(--pet-ink)" stroke-width="2" stroke-linejoin="round"
+      />
+      <path
+        d="M70 120 L28 92 M70 122 L32 111"
+        stroke="var(--pet-accent)" stroke-width="1.4" opacity="0.38" stroke-linecap="round"
+      />
+    </g>
+    <g class="pet-wing pet-wing-r">
+      <path
+        d="M128 122 C142 98 166 78 180 84 C170 98 170 110 174 122 C162 118 154 124 150 134 C142 128 134 132 126 138 Z"
+        fill="var(--pet-inner)" stroke="var(--pet-ink)" stroke-width="2" stroke-linejoin="round"
+      />
+      <path
+        d="M130 120 L172 92 M130 122 L168 111"
+        stroke="var(--pet-accent)" stroke-width="1.4" opacity="0.38" stroke-linecap="round"
+      />
+    </g>
   </g>
 
   <g class="pet-tail">
@@ -45,12 +61,16 @@ const wingScale = computed(() => (0.82 + props.level * 0.055).toFixed(2))
       d="M82 154 Q100 162 118 154 M86 162 Q100 169 114 162"
       fill="none" stroke="var(--pet-accent)" stroke-width="1.5" opacity="0.35" stroke-linecap="round"
     />
-    <ellipse cx="78" cy="172" rx="15" ry="8" fill="var(--pet-body)" stroke="var(--pet-ink)" stroke-width="2" />
-    <ellipse cx="122" cy="172" rx="15" ry="8" fill="var(--pet-body)" stroke="var(--pet-ink)" stroke-width="2" />
+    <g class="pet-paw pet-paw-l">
+      <ellipse cx="78" cy="172" rx="15" ry="8" fill="var(--pet-body)" stroke="var(--pet-ink)" stroke-width="2" />
+    </g>
+    <g class="pet-paw pet-paw-r">
+      <ellipse cx="122" cy="172" rx="15" ry="8" fill="var(--pet-body)" stroke="var(--pet-ink)" stroke-width="2" />
+    </g>
     <StageAccessories :level="level" layer="body" />
   </g>
 
-  <g class="pet-head-wrap" :transform="`rotate(${headTilt} 100 132)`">
+  <g class="pet-head-wrap" :transform="`translate(0 ${headDrop}) rotate(${headTilt} 100 132)`">
     <g class="pet-head">
       <g class="pet-ears">
         <g :transform="`rotate(${earTilt} 100 60)`">
@@ -73,7 +93,7 @@ const wingScale = computed(() => (0.82 + props.level * 0.055).toFixed(2))
         <path d="M138 92 L152 82 L140 74 Z" fill="var(--pet-inner)" stroke="var(--pet-ink)" stroke-width="2" stroke-linejoin="round" />
       </g>
       <circle cx="100" cy="92" r="44" fill="var(--pet-body)" stroke="var(--pet-ink)" stroke-width="2.5" />
-      <PetFace :species="'dragon'" :mood="mood" />
+      <PetFace :species="'dragon'" :state="state" />
       <StageAccessories :level="level" layer="head" />
     </g>
   </g>

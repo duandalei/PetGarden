@@ -19,7 +19,7 @@ ALL_SPECIES: list[str] = [s["id"] for s in SPECIES_CATALOG]
 SPECIES_NAMES: dict[str, str] = {s["id"]: s["name"] for s in SPECIES_CATALOG}
 SPECIES_TYPES: dict[str, str] = {s["id"]: s["type"] for s in SPECIES_CATALOG}
 
-LEVEL_THRESHOLDS: list[int] = [0, 20, 40, 60, 80]
+LEVEL_THRESHOLDS: list[int] = [0, 15, 35, 60, 90]  # P1 成长值阈值
 STAGE_NAMES: list[str] = ["初遇", "相伴", "默契", "蜕变", "传说"]
 
 MIN_SCORE = 0
@@ -31,16 +31,10 @@ def clamp_score(score: int) -> int:
 
 
 def level_from_score(score: int) -> int:
-    s = clamp_score(score)
-    if s < 20:
-        return 1
-    if s < 40:
-        return 2
-    if s < 60:
-        return 3
-    if s < 80:
-        return 4
-    return 5
+    """兼容旧名：入参为成长值（0-90），按 P1 阈值定级。"""
+    from petgarden.domain.dual_track import level_from_growth
+
+    return level_from_growth(score)
 
 
 def stage_from_level(level: int) -> str:
@@ -49,12 +43,8 @@ def stage_from_level(level: int) -> str:
 
 
 def mood_from_score(score: int) -> str:
-    s = clamp_score(score)
-    if s >= 60:
-        return "happy"
-    if s >= 20:
-        return "neutral"
-    return "sad"
+    """兼容旧字段：不再由分数产生 sad（双轨硬规则）。"""
+    return "happy" if score > 0 else "neutral"
 
 
 def is_valid_species(species: str) -> bool:
@@ -67,7 +57,7 @@ def divine_unlocked(best_levels: dict[str, int]) -> bool:
 
 
 def can_switch_pet(
-    current_score: int,
+    current_score: int,  # 成长值
     current_species: str,
     target_species: str,
     unlocked: bool,

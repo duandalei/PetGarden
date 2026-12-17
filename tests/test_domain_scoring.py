@@ -18,16 +18,15 @@ from petgarden.domain.scoring import ScoreAtLimitError, apply_delta, validate_de
     [
         (-1, 1),
         (0, 1),
-        (19, 1),
-        (20, 2),
-        (39, 2),
-        (40, 3),
+        (14, 1),
+        (15, 2),
+        (34, 2),
+        (35, 3),
         (59, 3),
         (60, 4),
-        (79, 4),
-        (80, 5),
+        (89, 4),
+        (90, 5),
         (100, 5),
-        (101, 5),
     ],
 )
 def test_level_from_score_boundaries(score: int, expected: int) -> None:
@@ -37,12 +36,12 @@ def test_level_from_score_boundaries(score: int, expected: int) -> None:
 def test_stage_names() -> None:
     assert STAGE_NAMES == ["初遇", "相伴", "默契", "蜕变", "传说"]
     assert [stage_from_level(i) for i in range(1, 6)] == STAGE_NAMES
-    assert LEVEL_THRESHOLDS == [0, 20, 40, 60, 80]
+    assert LEVEL_THRESHOLDS == [0, 15, 35, 60, 90]
 
 
 @pytest.mark.parametrize(
     ("score", "expected"),
-    [(0, "sad"), (19, "sad"), (20, "neutral"), (59, "neutral"), (60, "happy"), (100, "happy")],
+    [(0, "neutral"), (19, "happy"), (60, "happy")]  # 双轨：分数永不产生 sad,
 )
 def test_mood_from_score(score: int, expected: str) -> None:
     assert mood_from_score(score) == expected
@@ -90,15 +89,15 @@ def test_divine_unlocked() -> None:
 
 
 def test_can_switch_pet() -> None:
-    ok, _ = can_switch_pet(79, "cat", "dog", unlocked=False)
+    ok, _ = can_switch_pet(89, "cat", "dog", unlocked=False)
     assert not ok
-    ok, code = can_switch_pet(80, "cat", "dog", unlocked=False)
+    ok, code = can_switch_pet(90, "cat", "dog", unlocked=False)
     assert ok and code == ""
-    ok, code = can_switch_pet(80, "cat", "cat", unlocked=False)
+    ok, code = can_switch_pet(90, "cat", "cat", unlocked=False)
     assert not ok and code == "SAME_SPECIES"
-    ok, code = can_switch_pet(80, "cat", "dragon", unlocked=False)
+    ok, code = can_switch_pet(90, "cat", "dragon", unlocked=False)
     assert not ok and code == "DIVINE_LOCKED"
-    ok, _ = can_switch_pet(80, "cat", "dragon", unlocked=True)
+    ok, _ = can_switch_pet(90, "cat", "dragon", unlocked=True)
     assert ok
-    ok, code = can_switch_pet(80, "cat", "unicorn", unlocked=True)
+    ok, code = can_switch_pet(90, "cat", "unicorn", unlocked=True)
     assert not ok and code == "INVALID_SPECIES"

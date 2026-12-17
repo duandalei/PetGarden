@@ -42,6 +42,7 @@ const singleName = ref('')
 const singleNo = ref('')
 const singleSeat = ref('')
 const singleSpecies = ref('')
+const singlePetName = ref('')
 const bulkText = ref('')
 const bulkPreview = ref<BulkResult | null>(null)
 const adding = ref(false)
@@ -88,7 +89,7 @@ onMounted(async () => {
     classInfo.value = clsRes.class
     const settings = await api.get<SettingsData>('/api/settings')
     motionPref.value = settings.motion_pref
-    sort.value = settings.class_sorts[String(classId.value)] ?? 'seat'
+    sort.value = settings.class_sorts[String(classId.value)] === 'name' ? 'name' : 'seat'
     await api.patch('/api/settings', { last_class_id: classId.value }).catch(() => undefined)
     await refresh()
   } catch (err) {
@@ -147,6 +148,7 @@ function openAdd() {
   singleNo.value = ''
   singleSeat.value = ''
   singleSpecies.value = ''
+  singlePetName.value = ''
   bulkText.value = ''
   bulkPreview.value = null
 }
@@ -163,6 +165,7 @@ async function addSingle() {
       student_no: singleNo.value.trim() || null,
       seat_no: singleSeat.value === '' ? null : Number(singleSeat.value),
       species: singleSpecies.value || null,
+      pet_name: singlePetName.value.trim() || null,
     })
     toast.push('学生已加入。', 'success')
     addOpen.value = false
@@ -238,7 +241,6 @@ const NORMAL_SPECIES = [
       <select v-model="sort" class="select workbench-sort" aria-label="排序方式">
         <option value="seat">按座位</option>
         <option value="name">按姓名</option>
-        <option value="score">按积分</option>
       </select>
       <button type="button" class="btn btn-small" @click="rollcallOpen = true">随机点名</button>
       <button
@@ -338,6 +340,10 @@ const NORMAL_SPECIES = [
             <div class="field">
               <label for="stu-seat">座位号（可选）</label>
               <input id="stu-seat" v-model="singleSeat" class="input" type="number" min="1" max="99" />
+            </div>
+            <div class="field">
+              <label for="stu-pet-name">宠物名字（可选，学生自己起）</label>
+              <input id="stu-pet-name" v-model="singlePetName" class="input" maxlength="20" placeholder="例如：跳跳" />
             </div>
             <div class="field">
               <label for="stu-species">宠物（可选）</label>

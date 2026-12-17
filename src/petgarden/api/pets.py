@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session
 
 from petgarden.deps import get_db
 from petgarden.domain.pets import LEVEL_THRESHOLDS, SPECIES_CATALOG, STAGE_NAMES
-from petgarden.schemas import SwitchPetIn
-from petgarden.services.pet_progress import collection_for_student, switch_pet
+from petgarden.schemas import RenamePetIn, SwitchPetIn
+from petgarden.services.pet_progress import collection_for_student, rename_pet, switch_pet
 from petgarden.services.roster import get_student_or_404
 
 router = APIRouter(tags=["pets"])
@@ -32,4 +32,11 @@ def switch_student_pet(
     student_id: int, body: SwitchPetIn, db: Session = Depends(get_db)
 ) -> dict:
     student = get_student_or_404(db, student_id)
-    return switch_pet(db, student, body.species)
+    return switch_pet(db, student, body.species, body.pet_name or "")
+
+@router.post("/api/students/{student_id}/rename-pet")
+def rename_student_pet(
+    student_id: int, body: RenamePetIn, db: Session = Depends(get_db)
+) -> dict:
+    student = get_student_or_404(db, student_id)
+    return rename_pet(db, student, body.name)

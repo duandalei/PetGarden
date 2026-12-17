@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 
 from petgarden.db import get_setting, set_setting, utcnow
 from petgarden.errors import AppError
-from petgarden.models import Class, PetProgress, ScoreEvent, Student
+from petgarden.models import Class, PetInstance, PetProgress, ScoreEvent, Student
 
 EXPORT_FORMAT = "petgarden-backup"
-EXPORT_VERSION = 1
+EXPORT_VERSION = 2  # P1 增加 pet_instances；导入兼容 v1
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 _SETTINGS_KEYS = ("motion_pref", "display_sort", "last_class_id")
@@ -27,6 +27,7 @@ def build_export(db: Session) -> dict:
     students = db.scalars(select(Student).order_by(Student.id)).all()
     progress = db.scalars(select(PetProgress)).all()
     events = db.scalars(select(ScoreEvent).order_by(ScoreEvent.id)).all()
+    instances = db.scalars(select(PetInstance).order_by(PetInstance.id)).all()
     return {
         "format": EXPORT_FORMAT,
         "version": EXPORT_VERSION,
@@ -81,8 +82,24 @@ def build_export(db: Session) -> dict:
                 "reason": e.reason,
                 "created_at": e.created_at,
                 "undone_at": e.undone_at,
+                "growth_gain": e.growth_gain,
+                "pet_instance_id": e.pet_instance_id,
             }
             for e in events
+        ],
+        "pet_instances": [
+            {
+                "id": i.id,
+                "student_id": i.student_id,
+                "species": i.species,
+                "name": i.name,
+                "status": i.status,
+                "growth": i.growth,
+                "best_level": i.best_level,
+                "created_at": i.created_at,
+                "graduated_at": i.graduated_at,
+            }
+            for i in instances
         ],
     }
 
@@ -95,8 +112,10 @@ def validate_backup(payload: object) -> dict:
         raise invalid("备份文件格式不正确。")
     if payload.get("format") != EXPORT_FORMAT:
         raise invalid("不是 PetGarden 的备份文件。")
-    if payload.get("version") != EXPORT_VERSION:
+    if payload.get("version") not in (1, EXPORT_VERSION):
         raise invalid("备份版本不兼容。")
+    if payload.get("version") == 2 and not isinstance(payload.get("pet_instances"), list):
+        raise invalid("备份缺少 pet_instances 数据。")
     for key in ("classes", "students", "pet_progress", "score_events"):
         if not isinstance(payload.get(key), list):
             raise invalid(f"备份缺少 {key} 数据。")
@@ -106,7 +125,7 @@ def validate_backup(payload: object) -> dict:
             raise invalid("设置数据格式不正确。")
         if settings.get("motion_pref") not in (None, "", "system", "reduced"):
             raise invalid("设置数据不合法。")
-        if settings.get("display_sort") not in (None, "", "seat", "score"):
+        if settings.get("display_sort") not in (None, "", "seat", "score"):  # score 旧备份兼容
             raise invalid("设置数据不合法。")
     class_ids: set[int] = set()
     for c in payload["classes"]:
@@ -176,8 +195,23 @@ def validate_backup(payload: object) -> dict:
         if not _is_int(delta) or delta == 0 or not -5 <= delta <= 5:
             raise invalid("积分事件分值超出范围。")
         for field in ("score_before", "score_after"):
-            if not _is_int(e.get(field)) or not 0 <= e[field] <= 100:
+            if not _is_int(e.get(field)) or not -100 <= e[field] <= 200:
                 raise invalid("积分事件分数超出范围。")
+    instance_ids: set[int] = set()
+    for i in payload.get("pet_instances") or []:
+        if (
+            not isinstance(i, dict)
+            or not _is_int(i.get("id"))
+            or i.get("student_id") not in student_ids
+            or i.get("species") not in SPECIES
+            or i.get("status") not in ("active", "graduated")
+            or not _is_int(i.get("growth"))
+            or not 0 <= i["growth"] <= 90
+        ):
+            raise invalid("宠物实例数据不合法。")
+        if i["id"] in instance_ids:
+            raise invalid("宠物实例编号重复。")
+        instance_ids.add(i["id"])
     return payload
 
 
@@ -195,6 +229,7 @@ def import_backup(db: Session, payload: dict) -> dict:
     """在单事务内替换全部数据；调用方负责提交/回滚。"""
     now = utcnow()
     db.execute(delete(ScoreEvent))
+    db.execute(delete(PetInstance))
     db.execute(delete(PetProgress))
     db.execute(delete(Student))
     db.execute(delete(Class))
@@ -239,6 +274,37 @@ def import_backup(db: Session, payload: dict) -> dict:
             )
         )
     db.flush()
+    instances = payload.get("pet_instances")
+    if instances:
+        for i in instances:
+            db.add(
+                PetInstance(
+                    id=i["id"],
+                    student_id=i["student_id"],
+                    species=i["species"],
+                    name=str(i.get("name") or "")[:20],
+                    status=i["status"],
+                    growth=i["growth"],
+                    best_level=i.get("best_level") or 1,
+                    created_at=i.get("created_at") or now,
+                    graduated_at=i.get("graduated_at"),
+                )
+            )
+    else:
+        # v1 旧备份：按学生当前物种合成 active 实例，成长由旧分换算
+        for s in payload["students"]:
+            db.add(
+                PetInstance(
+                    student_id=s["id"],
+                    species=s["species"],
+                    name="",
+                    status="active",
+                    growth=max(0, min(90, round(s["score"] * 90 / 100))),
+                    best_level=1,
+                    created_at=s.get("created_at") or now,
+                )
+            )
+    db.flush()
     for e in payload["score_events"]:
         db.add(
             ScoreEvent(
@@ -251,6 +317,8 @@ def import_backup(db: Session, payload: dict) -> dict:
                 reason=e.get("reason"),
                 created_at=e.get("created_at") or now,
                 undone_at=e.get("undone_at"),
+                growth_gain=e.get("growth_gain") or 0,
+                pet_instance_id=e.get("pet_instance_id") if instances else None,
             )
         )
     settings = payload.get("settings")
@@ -265,6 +333,7 @@ def import_backup(db: Session, payload: dict) -> dict:
         "students": len(payload["students"]),
         "pet_progress": len(payload["pet_progress"]),
         "score_events": len(payload["score_events"]),
+        "pet_instances": len(payload.get("pet_instances") or payload["students"]),
     }
 
 def write_export_file(db: Session, exports_dir: Path) -> tuple[Path, dict]:

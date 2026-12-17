@@ -7,16 +7,22 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from petgarden.db import utcnow
+from petgarden.domain.dual_track import (
+    STATE_WORDS,
+    day_bounds_utc,
+    level_from_growth,
+    pet_state,
+    week_start_utc,
+)
+from petgarden.domain.personality import personality_tags
 from petgarden.domain.pets import (
     NORMAL_SPECIES,
     SPECIES_NAMES,
     divine_unlocked,
-    level_from_score,
-    mood_from_score,
     stage_from_level,
 )
 from petgarden.errors import AppError
-from petgarden.models import Class, PetProgress, ScoreEvent, Student
+from petgarden.models import Class, PetInstance, PetProgress, ScoreEvent, Student
 
 _rng = random.SystemRandom()
 
@@ -43,25 +49,108 @@ def ensure_progress(db: Session, student_id: int, species: str) -> PetProgress:
     return row
 
 
+def active_pet(db: Session, student_id: int) -> PetInstance | None:
+    return db.scalar(
+        select(PetInstance)
+        .where(PetInstance.student_id == student_id, PetInstance.status == "active")
+        .order_by(PetInstance.id.desc())
+        .limit(1)
+    )
+
+
+def ensure_active_pet(db: Session, student: Student, name: str = "") -> PetInstance:
+    pet = active_pet(db, student.id)
+    if pet is None:
+        pet = PetInstance(
+            student_id=student.id,
+            species=student.species,
+            name=name,
+            status="active",
+            growth=0,
+            best_level=1,
+            created_at=utcnow(),
+        )
+        db.add(pet)
+        db.flush()
+    return pet
+
+
+def weekly_score(db: Session, student_id: int) -> int:
+    """本周表现：周一以来未撤销事件 delta 之和（教师视图数值）。"""
+    total = db.scalar(
+        select(func.coalesce(func.sum(ScoreEvent.delta), 0)).where(
+            ScoreEvent.student_id == student_id,
+            ScoreEvent.undone_at.is_(None),
+            ScoreEvent.created_at >= week_start_utc(),
+        )
+    )
+    return int(total or 0)
+
+
+def _today_positive(db: Session, student_id: int) -> bool:
+    start, end = day_bounds_utc()
+    found = db.scalar(
+        select(ScoreEvent.id)
+        .where(
+            ScoreEvent.student_id == student_id,
+            ScoreEvent.delta > 0,
+            ScoreEvent.undone_at.is_(None),
+            ScoreEvent.created_at >= start,
+            ScoreEvent.created_at < end,
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+def _personality(db: Session, student_id: int) -> list[dict]:
+    reasons = db.scalars(
+        select(ScoreEvent.reason).where(
+            ScoreEvent.student_id == student_id,
+            ScoreEvent.delta > 0,
+            ScoreEvent.undone_at.is_(None),
+        )
+    ).all()
+    return personality_tags(list(reasons))
+
+
 def student_to_dict(db: Session, student: Student) -> dict:
     levels = progress_map(db, student.id)
     unlocked = divine_unlocked(levels)
-    level = level_from_score(student.score)
+    pet = ensure_active_pet(db, student)
+    growth = pet.growth
+    level = level_from_growth(growth)
+    weekly = weekly_score(db, student.id)
+    today_pos = _today_positive(db, student.id)
+    # 新伙伴：成长为 0 且从未被表扬过 -> 好奇
+    is_new = growth == 0 and not today_pos and weekly <= 0
+    state = pet_state(
+        is_present=bool(student.is_present), today_positive=today_pos, is_new=is_new
+    )
     return {
         "id": student.id,
         "class_id": student.class_id,
         "name": student.name,
         "student_no": student.student_no,
         "seat_no": student.seat_no,
-        "score": student.score,
+        # 双轨：growth 只涨；weekly_score 本周表现（教师视图）；
+        # score 保留为 weekly_score 别名兼容旧前端，level/stage 由成长定。
+        "growth": growth,
+        "weekly_score": weekly,
+        "score": weekly,
         "level": level,
         "stage": stage_from_level(level),
-        "mood": mood_from_score(student.score),
-        "score_percent": student.score,
-        "species": student.species,
-        "species_name": SPECIES_NAMES.get(student.species, student.species),
-        "best_level": levels.get(student.species, 1),
-        "can_switch_pet": level >= 5,
+        "pet_state": state,
+        "state_word": STATE_WORDS[state],
+        "mood": "happy" if state == "happy" else "neutral",
+        "score_percent": round(growth / 90 * 100),
+        "species": pet.species,
+        "species_name": SPECIES_NAMES.get(pet.species, pet.species),
+        "pet_id": pet.id,
+        "pet_name": pet.name,
+        "personality_tags": _personality(db, student.id),
+        "best_level": max(levels.get(pet.species, 1), pet.best_level),
+        "can_switch_pet": growth >= 90,
         "divine_unlocked": unlocked,
         "is_present": bool(student.is_present),
         "last_picked_at": student.last_picked_at,
@@ -80,6 +169,8 @@ def event_to_dict(event: ScoreEvent) -> dict:
         "reason": event.reason,
         "created_at": event.created_at,
         "undone_at": event.undone_at,
+        "growth_gain": event.growth_gain,
+        "pet_instance_id": event.pet_instance_id,
     }
 
 
@@ -102,7 +193,7 @@ def class_to_summary(db: Session, cls: Class) -> dict:
         select(Student).where(Student.class_id == cls.id)
     ).all()
     count = len(students)
-    avg = round(sum(s.score for s in students) / count, 1) if count else 0.0
+    avg = 0.0  # P1 大屏/列表不展示数值均分，保留字段兼容
     ordered = sorted(
         students, key=lambda s: (s.seat_no is None, s.seat_no or 0, s.id)
     )
@@ -142,6 +233,7 @@ def create_student(
     student_no: str | None,
     seat_no: int | None,
     species: str | None,
+    pet_name: str = "",
 ) -> Student:
     get_class_or_404(db, class_id)
     check_duplicate_no(db, class_id, student_no)
@@ -163,14 +255,25 @@ def create_student(
     db.add(student)
     db.flush()
     ensure_progress(db, student.id, chosen)
+    db.add(
+        PetInstance(
+            student_id=student.id,
+            species=chosen,
+            name=(pet_name or "").strip()[:20],
+            status="active",
+            growth=0,
+            best_level=1,
+            created_at=now,
+        )
+    )
+    db.flush()
     return student
 
 
 def sort_students(students: list[Student], sort: str) -> list[Student]:
     if sort == "name":
         return sorted(students, key=lambda s: (s.name, s.id))
-    if sort == "score":
-        return sorted(students, key=lambda s: (-s.score, s.id))
+    # P1 删除按分排序：score 入参按座位序处理，不产生排名
     return sorted(students, key=lambda s: (s.seat_no is None, s.seat_no or 0, s.id))
 
 

@@ -10,11 +10,18 @@ const student: Student = {
   name: '林小满',
   student_no: '03',
   seat_no: 3,
-  score: 64,
+  score: 6,
+  growth: 64,
+  weekly_score: 6,
   level: 4,
   stage: '蜕变',
+  pet_state: 'happy',
+  state_word: '活力满满',
   mood: 'happy',
-  score_percent: 64,
+  score_percent: 71,
+  pet_id: 1,
+  pet_name: '跳跳',
+  personality_tags: [],
   species: 'cat',
   species_name: '小猫',
   best_level: 4,
@@ -30,6 +37,7 @@ describe('StudentCard', () => {
     const wrapper = mount(StudentCard, { props: { student } })
     expect(wrapper.text()).toContain('林小满')
     expect(wrapper.text()).toContain('64')
+    expect(wrapper.text()).toContain('跳跳')
     expect(wrapper.text()).toContain('L4 · 蜕变')
   })
 

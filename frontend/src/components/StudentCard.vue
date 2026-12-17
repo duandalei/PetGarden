@@ -34,7 +34,7 @@ const levelLabel = computed(() => `L${props.student.level}`)
     :class="{ absent: !student.is_present, compact }"
     :style="{ '--species-accent': accent }"
     tabindex="0"
-    :aria-label="`${student.name}，${student.score} 分，等级 ${levelLabel} ${student.stage}`"
+    :aria-label="`${student.name}，宠物${student.pet_name || student.species_name}，等级 ${levelLabel} ${student.stage}，${student.state_word}`"
     @click="emit('open')"
     @keydown.enter="emit('open')"
   >
@@ -42,10 +42,11 @@ const levelLabel = computed(() => `L${props.student.level}`)
       <PetSprite
         :species="student.species"
         :level="student.level as 1 | 2 | 3 | 4 | 5"
-        :mood="student.mood"
+        :state="student.pet_state"
         :reaction="reaction"
         :seed="student.id"
         :size="petSize"
+        quality="balanced"
         decorative
       />
     </div>
@@ -57,9 +58,11 @@ const levelLabel = computed(() => `L${props.student.level}`)
       <span v-if="student.student_no">学号 {{ student.student_no }}</span>
       <span v-if="student.seat_no">座位 {{ student.seat_no }}</span>
     </div>
+    <div class="pet-name">{{ student.pet_name || student.species_name }} · {{ student.state_word }}</div>
     <div class="score-line">
-      <span class="score-num num-display">{{ student.score }}</span>
-      <span class="score-unit">/100</span>
+      <span class="score-label">成长</span>
+      <span class="score-num num-display">{{ student.growth }}</span>
+      <span class="score-unit">/90 · 本周 {{ student.weekly_score > 0 ? '+' : '' }}{{ student.weekly_score }}</span>
     </div>
     <div v-if="!compact" class="badge-row">
       <span class="badge">{{ levelLabel }} · {{ student.stage }}</span>
@@ -86,6 +89,8 @@ const levelLabel = computed(() => `L${props.student.level}`)
 </template>
 
 <style scoped>
+.pet-name { font-size: 13px; color: var(--ink-soft); font-weight: 700; }
+.score-label { font-size: 12px; color: var(--ink-soft); font-weight: 700; margin-right: 4px; }
 .student-card {
   display: flex;
   flex-direction: column;

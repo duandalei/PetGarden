@@ -13,7 +13,6 @@ const { applyPreference } = useReducedMotion()
 
 const settings = ref<SettingsData | null>(null)
 const motionPref = ref<'system' | 'reduced'>('system')
-const displaySort = ref<'seat' | 'score'>('seat')
 
 const backups = ref<BackupInfo[]>([])
 const restoreTarget = ref<BackupInfo | null>(null)
@@ -26,7 +25,6 @@ onMounted(async () => {
     const data = await api.get<SettingsData>('/api/settings')
     settings.value = data
     motionPref.value = data.motion_pref
-    displaySort.value = data.display_sort
     await loadBackups()
   } catch (err) {
     toast.push(err instanceof ApiError ? err.message : '加载设置失败。', 'error')
@@ -37,7 +35,6 @@ async function saveProfile() {
   try {
     const data = await api.patch<SettingsData>('/api/settings', {
       motion_pref: motionPref.value,
-      display_sort: displaySort.value,
     })
     settings.value = data
     applyPreference(data.motion_pref)
@@ -147,13 +144,7 @@ async function importData() {
           <option value="reduced">减少动效</option>
         </select>
       </div>
-      <div class="field">
-        <label for="display-sort">大屏默认排序</label>
-        <select id="display-sort" v-model="displaySort" class="select">
-          <option value="seat">按座位</option>
-          <option value="score">按积分</option>
-        </select>
-      </div>
+      <p class="settings-note">大屏固定按座位展示，不显示分数与排名。</p>
       <button type="button" class="btn btn-primary" @click="saveProfile">保存</button>
     </section>
 

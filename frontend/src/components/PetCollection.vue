@@ -26,6 +26,7 @@ const collection = ref<Collection | null>(null)
 const loading = ref(false)
 const confirmTarget = ref<string | null>(null)
 const switching = ref(false)
+const newPetName = ref('')
 
 const currentStudentId = computed(() => props.student?.id ?? null)
 
@@ -61,7 +62,7 @@ async function doSwitch() {
   try {
     const res = await api.post<SwitchPetResponse>(
       `/api/students/${currentStudentId.value}/switch-pet`,
-      { species: confirmTarget.value },
+      { species: confirmTarget.value, pet_name: newPetName.value.trim() || null },
     )
     roster.replaceStudent(res.student)
     roster.setReaction(res.student.id, 'evolve')
@@ -82,11 +83,25 @@ async function doSwitch() {
 <template>
   <Teleport to="body">
     <div v-if="open" class="dialog-mask" @click.self="emit('close')">
-      <div class="dialog collection-dialog" role="dialog" aria-modal="true" aria-label="宠物图鉴">
-        <h2>宠物图鉴 · {{ student?.name }}</h2>
+      <div class="dialog collection-dialog" role="dialog" aria-modal="true" aria-label="伙伴相册">
+        <h2>伙伴相册 · {{ student?.name }}</h2>
         <p class="collection-hint">
-          当前宠物达到 L5 满级后可以换宠；任意普通宠物达到 L5 即可解锁神兽。
+          当前伙伴成长满 90 毕业后住进荣誉区，可以迎接新伙伴并起名；任意普通宠物毕业即可解锁青龙。
         </p>
+        <div v-if="collection?.graduated_pets.length" class="honor-zone">
+          <h3>荣誉区</h3>
+          <div class="honor-list">
+            <div v-for="pet in collection.graduated_pets" :key="pet.id" class="honor-item">
+              <PetSprite :species="pet.species as never" :level="5" state="sleepy" :seed="pet.id" :size="72" decorative />
+              <div>{{ pet.name || pet.species_name }}</div>
+              <span class="badge">已毕业</span>
+            </div>
+          </div>
+        </div>
+        <div v-if="collection?.can_switch_pet" class="field">
+          <label for="new-pet-name">新伙伴的名字</label>
+          <input id="new-pet-name" v-model="newPetName" class="input" maxlength="20" placeholder="先起名，再点下面的迎接" />
+        </div>
         <div v-if="loading" class="collection-loading">加载中…</div>
         <div v-else-if="collection" class="collection-grid">
           <div
@@ -99,7 +114,7 @@ async function doSwitch() {
               <PetSprite
                 :species="item.species"
                 :level="previewLevel(item.best_level)"
-                mood="neutral"
+                state="idle"
                 :seed="item.species"
                 :size="88"
                 decorative
@@ -118,7 +133,7 @@ async function doSwitch() {
               />
             </div>
             <p v-if="item.type === 'divine' && !item.unlocked" class="lock-hint">
-              任意普通宠物达到 L5 解锁
+              任意普通宠物毕业解锁
             </p>
             <button
               v-else
@@ -127,7 +142,7 @@ async function doSwitch() {
               :disabled="!collection.can_switch_pet || item.is_current || switching"
               @click="askSwitch(item.species)"
             >
-              {{ item.is_current ? '正在陪伴' : collection.can_switch_pet ? '换宠' : '需要 L5' }}
+              {{ item.is_current ? '正在陪伴' : collection.can_switch_pet ? '迎接新伙伴' : '成长满 90 解锁' }}
             </button>
           </div>
         </div>
@@ -148,6 +163,10 @@ async function doSwitch() {
 </template>
 
 <style scoped>
+.honor-zone { margin: 12px 0; padding: 12px; border-radius: 14px; background: var(--surface-sunken); }
+.honor-zone h3 { margin: 0 0 8px; }
+.honor-list { display: flex; flex-wrap: wrap; gap: 12px; }
+.honor-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 700; }
 .collection-dialog {
   max-width: 640px;
 }

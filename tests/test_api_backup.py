@@ -13,7 +13,8 @@ def test_export_format(client: TestClient, class_id: int, student_id: int) -> No
     client.post(f"/api/students/{student_id}/score", json={"delta": 1})
     data = _export(client)
     assert data["format"] == "petgarden-backup"
-    assert data["version"] == 1
+    assert data["version"] == 2
+    assert len(data["pet_instances"]) == 1
     raw = json.dumps(data, ensure_ascii=False)
     assert "pin" not in raw
     assert "secret" not in raw

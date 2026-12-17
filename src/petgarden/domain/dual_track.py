@@ -1,0 +1,76 @@
+"""双轨数值（P1）：成长值只涨不跌 + 本周表现周一翻篇。
+
+- 成长值：正向表扬累积，每日上限 5，阶段阈值 0/15/35/60/90；减分永不扣成长。
+- 本周表现：本周（周一 00:00 起，Asia/Shanghai）全部事件 delta 之和，
+  可正可负，只在教师视图出现，大屏不展示数值与排名。
+- 宠物状态文案与大屏状态解耦：减分不产生 sad（sad 仅教师私有视图）。
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta, timezone
+
+LOCAL_TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
+GROWTH_THRESHOLDS: list[int] = [0, 15, 35, 60, 90]
+DAILY_GROWTH_CAP = 5
+MAX_GROWTH = 90
+
+
+def level_from_growth(growth: int) -> int:
+    level = 1
+    for idx, threshold in enumerate(GROWTH_THRESHOLDS, start=1):
+        if growth >= threshold:
+            level = idx
+    return level
+
+
+def growth_gain(delta: int, gained_today: int, growth: int) -> int:
+    """本次事件实际增加的成长值：减分 0；正向受每日上限与满级封顶。"""
+    if delta <= 0:
+        return 0
+    room_today = max(0, DAILY_GROWTH_CAP - gained_today)
+    room_total = max(0, MAX_GROWTH - growth)
+    return max(0, min(delta, room_today, room_total))
+
+
+def _local_now(now_utc: datetime | None = None) -> datetime:
+    return (now_utc or datetime.now(UTC)).astimezone(LOCAL_TZ)
+
+
+def day_bounds_utc(now_utc: datetime | None = None) -> tuple[str, str]:
+    """今天（本地）起止时刻，转 UTC ISO 字符串（与 created_at 同格式）。"""
+    local = _local_now(now_utc)
+    start = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = start + timedelta(days=1)
+    fmt = "%Y-%m-%dT%H:%M:%SZ"
+    return start.astimezone(UTC).strftime(fmt), end.astimezone(UTC).strftime(fmt)
+
+
+def week_start_utc(now_utc: datetime | None = None) -> str:
+    """本周一 00:00（本地）转 UTC ISO 字符串。"""
+    local = _local_now(now_utc)
+    monday = (local - timedelta(days=local.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    return monday.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def pet_state(*, is_present: bool, today_positive: bool, is_new: bool) -> str:
+    """大屏基础状态：缺席睡觉、今日被表扬开心、新伙伴好奇、其余平静。
+    永不返回 sad——难过只出现在教师私有视图。"""
+    if not is_present:
+        return "sleepy"
+    if today_positive:
+        return "happy"
+    if is_new:
+        return "curious"
+    return "idle"
+
+
+STATE_WORDS = {
+    "idle": "平静",
+    "curious": "好奇",
+    "happy": "活力满满",
+    "sleepy": "休息中",
+    "sad": "有点累",
+}

@@ -74,12 +74,38 @@ class PetProgress(Base):
     last_reached_at: Mapped[str] = mapped_column(String(32))
 
 
+class PetInstance(Base):
+    """宠物实例（P1）：一只被起名、有成长与毕业状态的伙伴。
+
+    学生同一时刻至多一只 active；毕业（成长满 90 后换宠）转 graduated
+    进荣誉区/伙伴相册，永不删除。
+    """
+
+    __tablename__ = "pet_instances"
+    __table_args__ = (
+        CheckConstraint(SPECIES_CHECK, name="ck_pet_instances_species"),
+        CheckConstraint("status IN ('active','graduated')", name="ck_pet_instances_status"),
+        CheckConstraint("growth BETWEEN 0 AND 90", name="ck_pet_instances_growth"),
+        Index("idx_pet_instances_student", "student_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.id", ondelete="CASCADE")
+    )
+    species: Mapped[str] = mapped_column(String(10))
+    name: Mapped[str] = mapped_column(String(20), default="")
+    status: Mapped[str] = mapped_column(String(12), default="active")
+    growth: Mapped[int] = mapped_column(Integer, default=0)
+    best_level: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[str] = mapped_column(String(32))
+    graduated_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
 class ScoreEvent(Base):
     __tablename__ = "score_events"
     __table_args__ = (
         CheckConstraint("delta BETWEEN -5 AND 5 AND delta <> 0", name="ck_events_delta"),
-        CheckConstraint("score_before BETWEEN 0 AND 100", name="ck_events_before"),
-        CheckConstraint("score_after BETWEEN 0 AND 100", name="ck_events_after"),
         Index("idx_events_class_id", "class_id", text("id DESC")),
         Index("idx_events_student_id", "student_id", text("id DESC")),
     )
@@ -93,3 +119,8 @@ class ScoreEvent(Base):
     reason: Mapped[str | None] = mapped_column(String(60), nullable=True)
     created_at: Mapped[str] = mapped_column(String(32))
     undone_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # P1 双轨：本次事件实际增加的成长值（减分恒 0）与所属宠物实例
+    growth_gain: Mapped[int] = mapped_column(Integer, default=0)
+    pet_instance_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pet_instances.id", ondelete="SET NULL"), nullable=True
+    )

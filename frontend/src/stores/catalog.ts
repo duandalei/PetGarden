@@ -15,7 +15,7 @@ export const useCatalogStore = defineStore('catalog', () => {
   }
 
   function levelFromScore(score: number): number {
-    const thresholds = catalog.value?.level_thresholds ?? [0, 20, 40, 60, 80]
+    const thresholds = catalog.value?.level_thresholds ?? [0, 15, 35, 60, 90]
     let level = 1
     for (let i = 0; i < thresholds.length; i++) {
       if (score >= (thresholds[i] ?? 0)) level = i + 1
@@ -24,12 +24,8 @@ export const useCatalogStore = defineStore('catalog', () => {
   }
 
   function moodFromScore(score: number): 'happy' | 'neutral' | 'sad' {
-    const thresholds = catalog.value?.level_thresholds ?? [0, 20, 40, 60, 80]
-    const t1 = thresholds[1] ?? 20
-    const t3 = thresholds[3] ?? 60
-    if (score >= t3) return 'happy'
-    if (score >= t1) return 'neutral'
-    return 'sad'
+    // 双轨：分数永不产生 sad
+    return score > 0 ? 'happy' : 'neutral'
   }
 
   return { catalog, ensure, levelFromScore, moodFromScore }

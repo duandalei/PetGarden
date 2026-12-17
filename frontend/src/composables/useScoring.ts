@@ -44,22 +44,19 @@ export function useScoring() {
     window.setTimeout(() => pending.value.delete(student.id), 200)
 
     const snapshot = { ...student }
-    const clamped = Math.max(0, Math.min(100, student.score + delta))
-    if (clamped === student.score) {
-      toast.push(
-        delta > 0 ? '已经满 100 分啦，可以准备换一位新伙伴了。' : '现在是 0 分，先给一个鼓励吧。',
-        'info',
-      )
-      return false
-    }
-    // 乐观更新（展示用派生值来自服务端 catalog 阈值配置）
+    // 双轨乐观更新：本周表现直接加减；成长正向累积（每日上限由服务端裁定）
+    const weekly = student.weekly_score + delta
+    const growth = delta > 0 ? Math.min(90, student.growth + delta) : student.growth
     roster.patchLocal(student.id, {
-      score: clamped,
-      score_percent: clamped,
-      level: catalog.levelFromScore(clamped),
-      mood: catalog.moodFromScore(clamped),
+      weekly_score: weekly,
+      score: weekly,
+      growth,
+      score_percent: Math.round((growth / 90) * 100),
+      level: catalog.levelFromScore(growth),
+      pet_state: delta > 0 ? 'happy' : student.pet_state,
+      mood: delta > 0 ? 'happy' : student.mood,
     })
-    roster.setReaction(student.id, delta > 0 ? 'cheer' : 'comfort')
+    if (delta > 0) roster.setReaction(student.id, 'jump')
 
     try {
       const res = await api.post<ScoreResponse>(`/api/students/${student.id}/score`, {

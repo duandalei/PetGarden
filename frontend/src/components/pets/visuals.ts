@@ -1,4 +1,4 @@
-import type { SpeciesId } from './types'
+import type { PetState, SpeciesId } from './types'
 
 export interface SpeciesVisual {
   id: SpeciesId
@@ -50,5 +50,13 @@ export const LEVEL_SCALES: readonly number[] = [0.88, 0.94, 1.0, 1.05, 1.12]
 export const MOOD_WORDS: Record<string, string> = {
   happy: '开心',
   neutral: '平静',
+  sad: '有点低落',
+}
+
+export const STATE_WORDS: Record<PetState, string> = {
+  idle: '平静',
+  curious: '好奇',
+  happy: '开心',
+  sleepy: '困了',
   sad: '有点低落',
 }

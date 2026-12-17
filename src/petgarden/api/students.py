@@ -1,12 +1,12 @@
 """学生管理路由。"""
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from petgarden.db import utcnow
 from petgarden.deps import get_db
-from petgarden.models import Student
+from petgarden.models import ScoreEvent, Student
 from petgarden.schemas import BulkIn, StudentIn, StudentPatch
 from petgarden.services.roster import (
     bulk_create_students,
@@ -27,7 +27,7 @@ router = APIRouter(tags=["students"])
 @router.get("/api/classes/{class_id}/students")
 def list_students(
     class_id: int,
-    sort: str = Query(default="seat", pattern="^(seat|name|score)$"),
+    sort: str = Query(default="seat", pattern="^(seat|name)$"),
     q: str = Query(default=""),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -57,6 +57,7 @@ def add_student(
         body.student_no,
         body.seat_no,
         body.species,
+        body.pet_name or "",
     )
     db.flush()
     return {"student": student_to_dict(db, student)}
@@ -68,7 +69,7 @@ def bulk_students(
 ) -> dict:
     get_class_or_404(db, class_id)
     if body.preview:
-        from sqlalchemy import select as sa_select
+        from sqlalchemy import func, select as sa_select
 
         existing = db.scalars(
             sa_select(Student.student_no).where(
@@ -119,3 +120,38 @@ def delete_student(student_id: int, db: Session = Depends(get_db)) -> Response:
     db.delete(student)
     db.flush()
     return Response(status_code=204)
+
+@router.get("/api/students/{student_id}/history")
+def student_history(
+    student_id: int,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    kind: str = Query(default="all", pattern="^(all|positive|negative)$"),
+    db: Session = Depends(get_db),
+) -> dict:
+    """全量历史（教师视图）：分页 + 正向/提醒筛选，含已撤销标记。"""
+    student = get_student_or_404(db, student_id)
+    stmt = select(ScoreEvent).where(ScoreEvent.student_id == student.id)
+    count_stmt = select(func.count(ScoreEvent.id)).where(
+        ScoreEvent.student_id == student.id
+    )
+    if kind == "positive":
+        stmt = stmt.where(ScoreEvent.delta > 0)
+        count_stmt = count_stmt.where(ScoreEvent.delta > 0)
+    elif kind == "negative":
+        stmt = stmt.where(ScoreEvent.delta < 0)
+        count_stmt = count_stmt.where(ScoreEvent.delta < 0)
+    total = int(db.scalar(count_stmt) or 0)
+    rows = db.scalars(
+        stmt.order_by(ScoreEvent.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return {
+        "student_id": student.id,
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "has_more": page * page_size < total,
+        "events": [event_to_dict(e) for e in rows],
+    }

@@ -12,7 +12,6 @@ import type { SpeciesId } from '../components/pets/types'
 import { useClassesStore } from '../stores/classes'
 import { useToastStore } from '../stores/toast'
 import { classColorHex, CLASS_COLORS } from '../utils/constants'
-import { formatAverage } from '../utils/format'
 
 const classesStore = useClassesStore()
 const toast = useToastStore()
@@ -140,7 +139,6 @@ function enterClass(id: number) {
         <p class="class-grade">{{ cls.grade || '未设置年级' }}</p>
         <div class="class-stats">
           <span>{{ cls.student_count }} 名学生</span>
-          <span>平均分 {{ formatAverage(cls.average_score) }}</span>
         </div>
         <div class="class-previews" aria-hidden="true">
           <PetSprite
@@ -148,7 +146,7 @@ function enterClass(id: number) {
             :key="sp"
             :species="sp as SpeciesId"
             :level="2"
-            mood="neutral"
+            state="idle"
             :seed="`${cls.id}-${sp}`"
             :size="40"
             decorative

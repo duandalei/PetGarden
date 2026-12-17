@@ -60,9 +60,9 @@ export const useRosterStore = defineStore('roster', () => {
 
   function applyScoreResponse(res: ScoreResponse) {
     replaceStudent(res.student)
-    if (res.level_up) setReaction(res.student.id, 'evolve')
-    else if (res.event.delta > 0) setReaction(res.student.id, 'cheer')
-    else setReaction(res.student.id, 'comfort')
+    if (res.level_up) setReaction(res.student.id, 'levelup')
+    else if (res.event.delta > 0) setReaction(res.student.id, 'jump')
+    // 减分：大屏/课堂无可见动画（双轨硬规则）
   }
 
   return {

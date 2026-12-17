@@ -25,6 +25,7 @@ class StudentIn(BaseModel):
     student_no: str | None = Field(default=None, max_length=20)
     seat_no: int | None = Field(default=None, ge=1, le=99)
     species: str | None = None
+    pet_name: str | None = Field(default=None, max_length=20)
 
     @field_validator("student_no")
     @classmethod
@@ -61,6 +62,11 @@ class ScoreIn(BaseModel):
 
 class SwitchPetIn(BaseModel):
     species: str
+    pet_name: str | None = Field(default=None, max_length=20)
+
+
+class RenamePetIn(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
 
 
 class RollcallIn(BaseModel):
@@ -70,12 +76,12 @@ class RollcallIn(BaseModel):
 
 class ClassSortIn(BaseModel):
     class_id: int
-    sort: str = Field(pattern="^(seat|name|score)$")
+    sort: str = Field(pattern="^(seat|name)$")
 
 
 class SettingsPatch(BaseModel):
     motion_pref: str | None = Field(default=None, pattern="^(system|reduced)$")
-    display_sort: str | None = Field(default=None, pattern="^(seat|score)$")
+    display_sort: str | None = Field(default=None, pattern="^(seat)$")
     # 界面偏好存数据库 settings（随 U 盘走），不再用浏览器 localStorage
     last_class_id: int | None = None
     class_sort: ClassSortIn | None = None

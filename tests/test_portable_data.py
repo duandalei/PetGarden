@@ -102,7 +102,7 @@ def test_legacy_db_adoption_zero_loss(tmp_path: Path) -> None:
     names = [r[0] for r in conn.execute("SELECT name FROM students ORDER BY id")]
     scores = [r[0] for r in conn.execute("SELECT score FROM students ORDER BY id")]
     conn.close()
-    assert version == "0001_baseline"
+    assert version == "0002_dual_track_pets"
     assert names == [f"学生{i}" for i in range(1, 6)]
     assert scores == [41, 42, 43, 44, 45]
     # 迁移前自动备份存在且可读
@@ -116,7 +116,7 @@ def test_fresh_db_migrates_to_head(tmp_path: Path) -> None:
     conn = sqlite3.connect(settings.db_path)
     version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     conn.close()
-    assert version == "0001_baseline"
+    assert version == "0002_dual_track_pets"
 
 
 def test_corrupt_db_recovers_from_backup(tmp_path: Path) -> None:
@@ -176,16 +176,16 @@ def test_settings_no_absolute_path_and_prefs_persist(client: TestClient, class_i
     r = client.patch(
         "/api/settings",
         json={
-            "display_sort": "score",
+            "display_sort": "seat",
             "last_class_id": class_id,
-            "class_sort": {"class_id": class_id, "sort": "score"},
+            "class_sort": {"class_id": class_id, "sort": "name"},
         },
     )
     assert r.status_code == 200
     again = client.get("/api/settings").json()
-    assert again["display_sort"] == "score"
+    assert again["display_sort"] == "seat"
     assert again["last_class_id"] == class_id
-    assert again["class_sorts"][str(class_id)] == "score"
+    assert again["class_sorts"][str(class_id)] == "name"
 
 
 def test_restore_endpoint_roundtrip(client: TestClient, class_id: int, settings) -> None:
@@ -239,3 +239,25 @@ def test_journal_mode_delete_and_full_sync(client: TestClient, settings) -> None
     mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
     conn.close()
     assert mode.lower() == "delete"
+
+
+def test_p1_migration_from_p0_schema_zero_loss(tmp_path: Path) -> None:
+    """P0 结构库（0001）升级到 0002：计数不变、宠物实例生成、成长换算。"""
+    settings = Settings(data_dir=tmp_path)
+    settings.ensure_dirs()
+    before = make_legacy_db(settings.db_path)
+    prepare_database(settings)
+    assert table_counts(settings.db_path) == before
+    conn = sqlite3.connect(settings.db_path)
+    pets = conn.execute(
+        "SELECT student_id, species, status, growth FROM pet_instances ORDER BY student_id"
+    ).fetchall()
+    assert len(pets) == 5
+    assert all(p[1] == "cat" and p[2] == "active" for p in pets)
+    # 旧 score 41..45 -> growth round(score*90/100) = 37..40（41*0.9=36.9->37）
+    assert [p[3] for p in pets] == [37, 38, 39, 40, 40]
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(score_events)")}
+    assert {"growth_gain", "pet_instance_id"} <= cols
+    conn.close()
+    pre = list(settings.backups_dir.glob("pre-migrate-*.db"))
+    assert pre and snapshots.quick_check(pre[0])

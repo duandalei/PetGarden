@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { api, ApiError } from '../api/client'
-import type { ScoreEvent, Student, StudentDetail } from '../api/types'
+import type { HistoryPage, ScoreEvent, Student, StudentDetail } from '../api/types'
 import { useRosterStore } from '../stores/roster'
 import { useToastStore } from '../stores/toast'
 import { formatDelta } from '../utils/format'
@@ -35,6 +35,14 @@ const editSeat = ref<string>('')
 const collectionOpen = ref(false)
 const confirmDelete = ref(false)
 const undoing = ref(false)
+const historyKind = ref<'all' | 'positive' | 'negative'>('all')
+const historyPage = ref(1)
+const historyTotal = ref(0)
+const historyHasMore = ref(false)
+const petNameInput = ref('')
+const drawerState = computed(() =>
+  student.value && student.value.weekly_score < 0 ? 'sad' : student.value?.pet_state,
+)
 
 const latestUndoneEvent = computed(() =>
   events.value.find((e) => e.undone_at === null) ?? null,
@@ -49,7 +57,10 @@ watch(
     try {
       const data = await api.get<StudentDetail>(`/api/students/${props.studentId}`)
       student.value = data.student
-      events.value = data.recent_events
+      petNameInput.value = data.student.pet_name
+      historyPage.value = 1
+      historyKind.value = 'all'
+      await loadHistory()
       editName.value = data.student.name
       editNo.value = data.student.student_no ?? ''
       editSeat.value = data.student.seat_no === null ? '' : String(data.student.seat_no)
@@ -62,6 +73,43 @@ watch(
   },
   { immediate: true },
 )
+
+async function loadHistory() {
+  if (!student.value) return
+  const data = await api.get<HistoryPage>(
+    `/api/students/${student.value.id}/history?page=${historyPage.value}&page_size=20&kind=${historyKind.value}`,
+  )
+  events.value = historyPage.value === 1 ? data.events : [...events.value, ...data.events]
+  historyTotal.value = data.total
+  historyHasMore.value = data.has_more
+}
+
+async function changeHistoryKind(kind: 'all' | 'positive' | 'negative') {
+  historyKind.value = kind
+  historyPage.value = 1
+  await loadHistory()
+}
+
+async function loadMoreHistory() {
+  historyPage.value += 1
+  await loadHistory()
+}
+
+async function renamePet() {
+  if (!student.value || !petNameInput.value.trim()) return
+  try {
+    const res = await api.post<{ student: Student }>(
+      `/api/students/${student.value.id}/rename-pet`,
+      { name: petNameInput.value.trim() },
+    )
+    student.value = res.student
+    roster.replaceStudent(res.student)
+    toast.push('宠物名字已保存。', 'success')
+    emit('updated', res.student)
+  } catch (err) {
+    toast.push(err instanceof ApiError ? err.message : '改名失败。', 'error')
+  }
+}
 
 async function undoLatest() {
   const ev = latestUndoneEvent.value
@@ -136,25 +184,39 @@ function onSwitched(s: Student) {
             <PetSprite
               :species="student.species"
               :level="student.level as PetLevel"
-              :mood="student.mood"
+              :state="drawerState"
               :reaction="roster.reactions[student.id] ?? null"
               :seed="student.id"
               :size="160"
             />
           </div>
           <div class="drawer-score">
-            <span class="num-display drawer-score-num">{{ student.score }}</span>
-            <span class="drawer-score-unit">/100</span>
+            <span class="drawer-score-label">成长</span>
+            <span class="num-display drawer-score-num">{{ student.growth }}</span>
+            <span class="drawer-score-unit">/90</span>
             <span class="badge">L{{ student.level }} · {{ student.stage }}</span>
           </div>
           <p class="drawer-meta">
-            {{ student.species_name }} · 图鉴最高 L{{ student.best_level }}
+            本周表现 {{ student.weekly_score > 0 ? '+' : '' }}{{ student.weekly_score }}（仅老师可见） ·
+            {{ student.pet_name || student.species_name }} · {{ student.state_word }}
             <template v-if="student.student_no"> · 学号 {{ student.student_no }}</template>
             <template v-if="student.seat_no"> · 座位 {{ student.seat_no }}</template>
           </p>
 
+          <section v-if="student.personality_tags.length" class="drawer-section">
+            <h3>性格标签</h3>
+            <p class="drawer-meta" v-for="tag in student.personality_tags" :key="tag.tag">
+              <span class="badge">{{ tag.tag }}</span> {{ tag.basis }}
+            </p>
+          </section>
+
           <section class="drawer-section">
-            <h3>最近事件</h3>
+            <h3>全量历史（{{ historyTotal }} 条）</h3>
+            <div class="history-filter">
+              <button type="button" class="btn btn-small" :class="{ 'btn-primary': historyKind === 'all' }" @click="changeHistoryKind('all')">全部</button>
+              <button type="button" class="btn btn-small" :class="{ 'btn-primary': historyKind === 'positive' }" @click="changeHistoryKind('positive')">表扬</button>
+              <button type="button" class="btn btn-small" :class="{ 'btn-primary': historyKind === 'negative' }" @click="changeHistoryKind('negative')">提醒</button>
+            </div>
             <ul v-if="events.length" class="event-list">
               <li v-for="e in events" :key="e.id" :class="{ undone: e.undone_at }">
                 <span class="event-delta num-display">{{ formatDelta(e.delta) }}</span>
@@ -162,7 +224,10 @@ function onSwitched(s: Student) {
                 <span v-if="e.undone_at" class="event-undone">已撤销</span>
               </li>
             </ul>
-            <p v-else class="drawer-meta">还没有评分记录。</p>
+            <p v-else class="drawer-meta">还没有记录。</p>
+            <button v-if="historyHasMore" type="button" class="btn btn-small" @click="loadMoreHistory">
+              加载更多
+            </button>
             <button
               type="button"
               class="btn btn-small"
@@ -176,11 +241,18 @@ function onSwitched(s: Student) {
           <section class="drawer-section">
             <h3>管理</h3>
             <div class="drawer-actions">
-              <button type="button" class="btn" @click="collectionOpen = true">查看图鉴 / 换宠</button>
+              <button type="button" class="btn" @click="collectionOpen = true">伙伴相册 / 毕业换宠</button>
               <button type="button" class="btn" @click="editing = !editing">
                 {{ editing ? '收起编辑' : '编辑信息' }}
               </button>
               <button type="button" class="btn btn-danger" @click="confirmDelete = true">删除学生</button>
+            </div>
+            <div class="edit-form">
+              <div class="field">
+                <label for="pet-name">宠物名字</label>
+                <input id="pet-name" v-model="petNameInput" class="input" maxlength="20" placeholder="给伙伴起个名字" />
+              </div>
+              <button type="button" class="btn btn-primary btn-small" @click="renamePet">保存宠物名</button>
             </div>
             <div v-if="editing" class="edit-form">
               <div class="field">
@@ -336,5 +408,16 @@ function onSwitched(s: Student) {
 
 .edit-form {
   margin-top: 14px;
+}
+
+.history-filter {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.drawer-score-label {
+  font-weight: 700;
+  color: var(--ink-soft);
 }
 </style>

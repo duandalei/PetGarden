@@ -17,7 +17,6 @@ const { applyPreference } = useReducedMotion()
 
 const classId = computed(() => Number(route.params.id))
 const data = ref<DisplayData | null>(null)
-const sortMode = ref<'seat' | 'score'>('seat')
 const reactions = ref<Record<number, PetReaction>>({})
 const topbarVisible = ref(true)
 
@@ -25,13 +24,8 @@ let nonce = 0
 let hideTimer: number | undefined
 const prevLevels = new Map<number, number>()
 
-const students = computed(() => {
-  const list = data.value?.students ?? []
-  if (sortMode.value === 'score') {
-    return [...list].sort((a, b) => b.score - a.score || a.id - b.id)
-  }
-  return list
-})
+// 大屏固定座位序：无按分排序、无数值展示（双轨硬规则）
+const students = computed(() => data.value?.students ?? [])
 
 const gridEl = ref<HTMLElement | null>(null)
 const gridSize = ref({ width: 1880, height: 940 })
@@ -41,12 +35,6 @@ const fit = computed(() =>
 )
 const petSize = computed(() => fit.value.petSize)
 
-async function toggleSort() {
-  sortMode.value = sortMode.value === 'seat' ? 'score' : 'seat'
-  // 修复 display_sort 死设置：切换即持久化，下次打开大屏自动生效
-  await api.patch('/api/settings', { display_sort: sortMode.value }).catch(() => undefined)
-}
-
 async function fetchDisplay() {
   const res = await api.get<DisplayData>(`/api/classes/${classId.value}/display`)
   // 检测升级并触发 evolve
@@ -54,7 +42,7 @@ async function fetchDisplay() {
     const prev = prevLevels.get(s.id)
     if (prev !== undefined && s.level > prev) {
       nonce += 1
-      reactions.value[s.id] = { type: 'evolve', nonce }
+      reactions.value[s.id] = { type: 'levelup', nonce }
     }
     prevLevels.set(s.id, s.level)
   }
@@ -82,13 +70,9 @@ onMounted(() => {
     })
     gridObserver.observe(gridEl.value)
   }
-  // 大屏继承应用内设置：减少动效 + 上次的排序方式（display_sort）
   void api
     .get<SettingsData>('/api/settings')
-    .then((s) => {
-      applyPreference(s.motion_pref)
-      sortMode.value = s.display_sort
-    })
+    .then((s) => applyPreference(s.motion_pref))
     .catch(() => undefined)
 })
 
@@ -115,13 +99,6 @@ function reactionOf(s: Student): PetReaction | null {
       <span class="display-class-name">{{ data?.class.name ?? '' }}</span>
       <span class="display-count">{{ students.length }} 名学生</span>
       <div class="display-controls">
-        <button
-          type="button"
-          class="btn btn-small"
-          @click="toggleSort"
-        >
-          {{ sortMode === 'seat' ? '按座位' : '按积分' }}
-        </button>
         <button type="button" class="btn btn-small" @click="exit">返回课堂</button>
         <ExitButton />
       </div>
@@ -142,14 +119,15 @@ function reactionOf(s: Student): PetReaction | null {
         <PetSprite
           :species="s.species"
           :level="s.level as PetLevel"
-          :mood="s.mood"
+          :state="s.pet_state"
           :reaction="reactionOf(s)"
           :seed="s.id"
           :size="petSize"
+          quality="balanced"
           decorative
         />
         <p class="display-name">{{ s.name }}</p>
-        <p class="display-score num-display">{{ s.score }}</p>
+        <p class="display-pet-name">{{ s.pet_name || s.species_name }}</p>
         <span class="badge display-stage">L{{ s.level }} · {{ s.stage }}</span>
       </div>
     </main>
@@ -235,11 +213,11 @@ function reactionOf(s: Student): PetReaction | null {
   font-weight: 700;
 }
 
-.display-score {
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 1;
-  transition: transform 0.22s ease;
+.display-pet-name {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  line-height: 1.1;
 }
 
 .display-stage {

@@ -19,10 +19,17 @@ export interface Student {
   student_no: string | null
   seat_no: number | null
   score: number
+  growth: number
+  weekly_score: number
   level: number
   stage: string
+  pet_state: 'idle' | 'curious' | 'happy' | 'sleepy' | 'sad'
+  state_word: string
   mood: 'happy' | 'neutral' | 'sad'
   score_percent: number
+  pet_id: number
+  pet_name: string
+  personality_tags: PersonalityTag[]
   species: 'cat' | 'dog' | 'rabbit' | 'panda' | 'fox' | 'dragon'
   species_name: string
   best_level: number
@@ -43,11 +50,43 @@ export interface ScoreEvent {
   reason: string | null
   created_at: string
   undone_at: string | null
+  growth_gain: number
+  pet_instance_id: number | null
+}
+
+export interface PersonalityTag {
+  tag: string
+  count: number
+  basis: string
+}
+
+export interface PetInstanceInfo {
+  id: number
+  species: string
+  species_name: string
+  name: string
+  status: 'active' | 'graduated'
+  growth: number
+  level: number
+  best_level: number
+  created_at: string
+  graduated_at: string | null
+}
+
+export interface HistoryPage {
+  student_id: number
+  page: number
+  page_size: number
+  total: number
+  has_more: boolean
+  events: ScoreEvent[]
 }
 
 export interface ScoreResponse {
   student: Student
   event: ScoreEvent
+  growth_gain: number
+  daily_cap_reached: boolean
   level_up: boolean
   stage_changed: boolean
   can_undo: boolean
@@ -77,6 +116,9 @@ export interface CollectionItem {
 export interface Collection {
   student_id: number
   current_species: string
+  current_pet: PetInstanceInfo
+  graduated_pets: PetInstanceInfo[]
+  personality_tags: PersonalityTag[]
   can_switch_pet: boolean
   divine_unlocked: boolean
   items: CollectionItem[]
@@ -105,7 +147,7 @@ export interface DisplayData {
 
 export interface SettingsData {
   motion_pref: 'system' | 'reduced'
-  display_sort: 'seat' | 'score'
+  display_sort: 'seat'
   last_class_id: number | null
   class_sorts: Record<string, string>
   version: string

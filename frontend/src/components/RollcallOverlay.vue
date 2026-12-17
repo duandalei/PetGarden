@@ -141,7 +141,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             v-if="result"
             :species="result.student.species"
             :level="result.student.level as PetLevel"
-            :mood="result.student.mood"
+            :state="result.student.pet_state"
             :seed="result.student.id"
             :size="220"
           />

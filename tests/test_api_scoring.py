@@ -1,3 +1,5 @@
+"""双轨积分 API：成长只涨、本周表现、撤销、校验。"""
+
 from fastapi.testclient import TestClient
 
 
@@ -9,81 +11,58 @@ def test_score_plus_minus(client: TestClient, student_id: int) -> None:
     r = _score(client, student_id, 1, "课堂积极")
     assert r.status_code == 200
     data = r.json()
-    assert data["student"]["score"] == 1
-    assert data["event"]["delta"] == 1
+    assert data["student"]["weekly_score"] == 1
+    assert data["student"]["growth"] == 1
     assert data["event"]["score_before"] == 0
     assert data["event"]["score_after"] == 1
-    assert data["event"]["reason"] == "课堂积极"
+    assert data["event"]["growth_gain"] == 1
     assert data["level_up"] is False
     assert data["can_undo"] is True
 
     r = _score(client, student_id, -1)
     assert r.status_code == 200
-    assert r.json()["student"]["score"] == 0
+    assert r.json()["student"]["weekly_score"] == 0
+    assert r.json()["student"]["growth"] == 1  # 减分不扣成长
 
 
-def test_score_at_limit(client: TestClient, student_id: int) -> None:
-    # 0 分再减
-    r = _score(client, student_id, -1)
-    assert r.status_code == 409
-    assert r.json()["error"]["code"] == "SCORE_AT_LIMIT"
-    # 加到 100（每次 +5，恰好 20 次到 100）
-    for _ in range(20):
-        r = _score(client, student_id, 5)
-        assert r.status_code == 200
-    # 再加 → 409
+def test_daily_growth_cap(client: TestClient, student_id: int) -> None:
     r = _score(client, student_id, 5)
-    assert r.status_code == 409
-    r = client.get(f"/api/students/{student_id}")
-    assert r.json()["student"]["score"] == 100
-    # 事件数 = 20（最后一次 409 不写事件）
-    events = r.json()["recent_events"]
-    assert all(e["undone_at"] is None for e in events)
+    assert r.json()["student"]["growth"] == 5
+    r = _score(client, student_id, 5)
+    assert r.status_code == 200  # 不再 409，上限只限制成长
+    assert r.json()["growth_gain"] == 0
+    assert r.json()["student"]["growth"] == 5
+    assert r.json()["student"]["weekly_score"] == 10
 
 
-def test_level_stage_mood_transition(client: TestClient, student_id: int) -> None:
-    # 19 -> 20 触发升级
-    for _ in range(19):
-        _score(client, student_id, 1)
+def test_level_up_by_growth(client: TestClient, student_id: int) -> None:
+    # 直接把成长设到 14，再表扬 +1 跨 15 阈值升级
+    from sqlalchemy import select
+
+    from petgarden.models import PetInstance
+
+    factory = client.app.state.session_factory
+    with factory() as db:
+        pet = db.scalar(select(PetInstance).where(PetInstance.student_id == student_id))
+        pet.growth = 14
+        db.commit()
     r = _score(client, student_id, 1)
     data = r.json()
-    assert data["student"]["score"] == 20
+    assert data["student"]["growth"] == 15
     assert data["student"]["level"] == 2
     assert data["student"]["stage"] == "相伴"
     assert data["level_up"] is True
-    assert data["stage_changed"] is True
-    # 60 分心情变 happy
-    for _ in range(40):
-        _score(client, student_id, 1)
-    r = client.get(f"/api/students/{student_id}")
-    assert r.json()["student"]["mood"] == "happy"
+    assert data["student"]["pet_state"] == "happy"
 
 
-def test_best_level_sync_and_undo_keeps_best(client: TestClient, student_id: int) -> None:
-    for _ in range(20):
-        _score(client, student_id, 1)
-    r = client.get(f"/api/students/{student_id}")
-    assert r.json()["student"]["best_level"] == 2
-    # 撤销到 0，best_level 不降
-    r = client.get(f"/api/students/{student_id}")
-    events = r.json()["recent_events"]
-    for e in events:
-        if e["undone_at"] is None:
-            client.post(f"/api/score-events/{e['id']}/undo")
-            break
-    r = client.get(f"/api/students/{student_id}")
-    stu = r.json()["student"]
-    assert stu["score"] == 19
-    assert stu["level"] == 1
-    assert stu["best_level"] == 2  # 图鉴记录不下降
-
-
-def test_undo_success(client: TestClient, student_id: int) -> None:
-    r = _score(client, student_id, 1)
+def test_undo_rolls_back_growth(client: TestClient, student_id: int) -> None:
+    r = _score(client, student_id, 3)
     eid = r.json()["event"]["id"]
+    assert r.json()["student"]["growth"] == 3
     r = client.post(f"/api/score-events/{eid}/undo")
     assert r.status_code == 200
-    assert r.json()["student"]["score"] == 0
+    assert r.json()["student"]["growth"] == 0
+    assert r.json()["student"]["weekly_score"] == 0
     assert r.json()["event"]["undone_at"] is not None
 
 
@@ -112,7 +91,5 @@ def test_undo_event_not_found(client: TestClient) -> None:
 
 
 def test_invalid_delta(client: TestClient, student_id: int) -> None:
-    r = _score(client, student_id, 0)
-    assert r.status_code == 422
-    r = _score(client, student_id, 6)
-    assert r.status_code == 422
+    assert _score(client, student_id, 0).status_code == 422
+    assert _score(client, student_id, 6).status_code == 422

@@ -1,20 +1,34 @@
 from fastapi.testclient import TestClient
 
 
-def _raise_to(client: TestClient, sid: int, score: int) -> None:
-    remaining = score
-    while remaining > 0:
-        step = min(5, remaining)
-        r = client.post(f"/api/students/{sid}/score", json={"delta": step})
-        assert r.status_code == 200, r.text
-        remaining -= step
+def _raise_to(client: TestClient, sid: int, growth: int) -> None:
+    """成长有每日上限 5，测试直接改成长值模拟多日累积。"""
+    from sqlalchemy import select
+
+    from petgarden.domain.dual_track import level_from_growth
+    from petgarden.models import PetInstance, PetProgress
+
+    factory = client.app.state.session_factory
+    with factory() as db:
+        pet = db.scalar(
+            select(PetInstance).where(
+                PetInstance.student_id == sid, PetInstance.status == "active"
+            )
+        )
+        assert pet is not None
+        pet.growth = growth
+        pet.best_level = level_from_growth(growth)
+        progress = db.get(PetProgress, (sid, pet.species))
+        if progress is not None:
+            progress.best_level = max(progress.best_level, level_from_growth(growth))
+        db.commit()
 
 
 def test_pet_catalog(client: TestClient) -> None:
     r = client.get("/api/pets")
     assert r.status_code == 200
     data = r.json()
-    assert data["level_thresholds"] == [0, 20, 40, 60, 80]
+    assert data["level_thresholds"] == [0, 15, 35, 60, 90]
     assert data["stage_names"] == ["初遇", "相伴", "默契", "蜕变", "传说"]
     assert len(data["species"]) == 6
     types = {s["id"]: s["type"] for s in data["species"]}
@@ -43,12 +57,12 @@ def test_switch_not_ready(client: TestClient, student_id: int) -> None:
 
 
 def test_switch_success_resets_score(client: TestClient, student_id: int) -> None:
-    _raise_to(client, student_id, 80)  # L5
+    _raise_to(client, student_id, 90)  # 毕业
     r = client.post(f"/api/students/{student_id}/switch-pet", json={"species": "dog"})
     assert r.status_code == 200
     data = r.json()
     assert data["student"]["species"] == "dog"
-    assert data["student"]["score"] == 0
+    assert data["student"]["growth"] == 0
     assert data["previous_species"] == "cat"
     # 旧进度保留
     r = client.get(f"/api/students/{student_id}/collection")
@@ -61,14 +75,14 @@ def test_switch_success_resets_score(client: TestClient, student_id: int) -> Non
 
 
 def test_switch_same_species(client: TestClient, student_id: int) -> None:
-    _raise_to(client, student_id, 80)
+    _raise_to(client, student_id, 90)
     r = client.post(f"/api/students/{student_id}/switch-pet", json={"species": "cat"})
     assert r.status_code == 409
     assert r.json()["error"]["code"] == "SAME_SPECIES"
 
 
 def test_dragon_locked_then_unlocked(client: TestClient, student_id: int) -> None:
-    _raise_to(client, student_id, 80)
+    _raise_to(client, student_id, 90)
     # 还没有普通物种 L5 进度时（当前 cat L5 后其实已解锁），先验证锁定场景：
     # 新学生（dog，L5）没有普通 L5 历史 -> 但达到 80 的 dog 自己就是普通 L5。
     # 所以构造锁定场景：换一个未达 L5 的学生
@@ -76,7 +90,7 @@ def test_dragon_locked_then_unlocked(client: TestClient, student_id: int) -> Non
     cid = r.json()["class"]["id"]
     r = client.post(f"/api/classes/{cid}/students", json={"name": "小明", "species": "rabbit"})
     sid2 = r.json()["student"]["id"]
-    _raise_to(client, sid2, 80)
+    _raise_to(client, sid2, 90)
     # rabbit L5 -> 普通 L5 已达成，神兽应解锁
     r = client.post(f"/api/students/{sid2}/switch-pet", json={"species": "dragon"})
     assert r.status_code == 200
@@ -87,7 +101,7 @@ def test_divine_locked_403(client: TestClient, class_id: int) -> None:
     # 构造一个 L4 学生直接换神兽 -> 409 优先于 403
     r = client.post(f"/api/classes/{class_id}/students", json={"name": "小红", "species": "fox"})
     sid = r.json()["student"]["id"]
-    _raise_to(client, sid, 80)
+    _raise_to(client, sid, 90)
     # fox 到 L5 后 divine 已解锁，不能测 403；直接构造 patch 类场景：
     # 用另一个从未 L5 的学生访问 -> can_switch false，409 即可
     r = client.post(f"/api/classes/{class_id}/students", json={"name": "小蓝", "species": "dog"})
@@ -98,7 +112,7 @@ def test_divine_locked_403(client: TestClient, class_id: int) -> None:
 
 
 def test_switch_invalid_species(client: TestClient, student_id: int) -> None:
-    _raise_to(client, student_id, 80)
+    _raise_to(client, student_id, 90)
     r = client.post(f"/api/students/{student_id}/switch-pet", json={"species": "unicorn"})
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "INVALID_SPECIES"

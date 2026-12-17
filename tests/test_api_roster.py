@@ -41,7 +41,9 @@ def test_student_crud(client: TestClient, class_id: int) -> None:
     assert stu["score"] == 0
     assert stu["level"] == 1
     assert stu["stage"] == "初遇"
-    assert stu["mood"] == "sad"
+    assert stu["pet_state"] == "curious"
+    assert stu["growth"] == 0
+    assert stu["weekly_score"] == 0
     assert stu["species"] in ("cat", "dog", "rabbit", "panda", "fox")
     assert stu["best_level"] == 1
     assert stu["can_switch_pet"] is False
